@@ -1,6 +1,8 @@
 name: Smoke test
 on:
-  workflow_dispatch:
+  push:
+    branches: [android-tv]
+    paths: ['.github/workflows/smoke.yml']
 jobs:
   smoke:
     runs-on: ubuntu-latest
