@@ -309,6 +309,7 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
     }
 
     /** Devuelve películas o series; usa el archivo guardado salvo que se fuerce la descarga. Bloqueante. */
+    @Synchronized
     fun loadVodSection(sec: Section, force: Boolean): List<Channel> {
         val f = cacheFile(sec)
         if (force || !f.exists()) downloadXtreamSection(sec)

@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private val io = Executors.newSingleThreadExecutor()
     private val searchIo = Executors.newSingleThreadExecutor()
+    private val preloadIo = Executors.newSingleThreadExecutor()
+    private var preloadStarted = false
 
     // Búsqueda: solo dentro de la lista que se está viendo (canales, películas, series o episodios)
     private var query = ""
@@ -114,6 +116,7 @@ class MainActivity : AppCompatActivity() {
                 // Puede haber cambiado la cuenta: se descartan películas y series guardadas.
                 repo.clearVodCache()
                 lists.clear()
+                preloadStarted = false
                 clearSearch()
                 section = Section.LIVE
                 inEpisodes = false
@@ -227,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         ui.removeCallbacksAndMessages(null)
         io.shutdownNow()
         searchIo.shutdownNow()
+        preloadIo.shutdownNow()
     }
 
     // ---------------------------------------------------------------- reproductor
@@ -442,6 +446,7 @@ class MainActivity : AppCompatActivity() {
             hits = null
             runSearch()
         }
+        if (section == Section.LIVE && list.isNotEmpty()) startPreload()
 
         if (auto && current == null) {
             val last = prefs.lastUrl
@@ -708,6 +713,30 @@ class MainActivity : AppCompatActivity() {
             val pos = channelList.getChildAdapterPosition(f)
             if (pos >= 0) toggleFav(pos)
         }
+    }
+
+    // ---------------------------------------------------------------- precarga
+
+    /**
+     * Con acceso Xtream, cuando ya están los canales se descargan en segundo plano las películas
+     * y luego las series, para que al abrir esas pestañas estén listas. Se espera unos segundos
+     * para no competir con el arranque del canal.
+     */
+    private fun startPreload() {
+        if (preloadStarted || !repo.xtreamMode()) return
+        preloadStarted = true
+        ui.postDelayed({
+            preloadIo.execute {
+                for (sec in listOf(Section.MOVIES, Section.SERIES)) {
+                    try {
+                        val l = repo.loadVodSection(sec, false)
+                        ui.post { if (lists[sec] == null) lists[sec] = l }
+                    } catch (e: Exception) {
+                        // sin red o sin esa sección: se pedirá al abrir la pestaña
+                    }
+                }
+            }
+        }, 4000)
     }
 
     // ---------------------------------------------------------------- búsqueda
