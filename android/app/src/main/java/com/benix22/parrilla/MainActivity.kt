@@ -6,8 +6,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
+import java.text.Normalizer
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.C
@@ -52,9 +57,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnLive: Button
     private lateinit var btnMovies: Button
     private lateinit var btnSeries: Button
+    private lateinit var searchBox: EditText
 
     private var player: ExoPlayer? = null
     private val io = Executors.newSingleThreadExecutor()
+    private val searchIo = Executors.newSingleThreadExecutor()
+
+    // Búsqueda: solo dentro de la lista que se está viendo (canales, películas, series o episodios)
+    private var query = ""
+    private var hits: List<Channel>? = null
+    private var searchToken = 0
+    private var muteSearch = false
+    private var normFor: List<Channel>? = null
+    private var normNames: List<String> = emptyList()
+    private val diacritics = Regex("\\p{Mn}+")
+    private val runSearchTask = Runnable { runSearch() }
     private val ui = Handler(Looper.getMainLooper())
 
     private var section = Section.LIVE
@@ -97,6 +114,7 @@ class MainActivity : AppCompatActivity() {
                 // Puede haber cambiado la cuenta: se descartan películas y series guardadas.
                 repo.clearVodCache()
                 lists.clear()
+                clearSearch()
                 section = Section.LIVE
                 inEpisodes = false
                 updateSectionButtons()
@@ -124,6 +142,15 @@ class MainActivity : AppCompatActivity() {
         btnLive = findViewById(R.id.btnLive)
         btnMovies = findViewById(R.id.btnMovies)
         btnSeries = findViewById(R.id.btnSeries)
+        searchBox = findViewById(R.id.searchBox)
+        searchBox.doAfterTextChanged { if (!muteSearch) onQueryChanged(it?.toString() ?: "") }
+        searchBox.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                hideKeyboard()
+                focusChannel(0)
+                true
+            } else false
+        }
 
         // Control táctil (móvil o tableta): tocar la pantalla abre o cierra el menú.
         findViewById<View>(R.id.root).setOnClickListener {
@@ -148,6 +175,7 @@ class MainActivity : AppCompatActivity() {
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
         findViewById<Button>(R.id.btnClose).setOnClickListener { closePanel() }
+        findViewById<Button>(R.id.btnSearch).setOnClickListener { focusSearch() }
         findViewById<Button>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSetup() }
         findViewById<Button>(R.id.btnRefresh).setOnClickListener {
@@ -198,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         ui.removeCallbacksAndMessages(null)
         io.shutdownNow()
+        searchIo.shutdownNow()
     }
 
     // ---------------------------------------------------------------- reproductor
@@ -409,6 +438,10 @@ class MainActivity : AppCompatActivity() {
         applyFilter()
         updateInfo()
         hideStatus()
+        if (searching()) {
+            hits = null
+            runSearch()
+        }
 
         if (auto && current == null) {
             val last = prefs.lastUrl
@@ -424,6 +457,14 @@ class MainActivity : AppCompatActivity() {
     private var seriesTitle = ""
 
     private fun updateInfo() {
+        if (searching()) {
+            info.text = when {
+                hits == null -> "Buscando «$query»…"
+                shown.isEmpty() -> "Sin resultados para «$query»"
+                else -> "Resultados para «$query»  ·  ${shown.size}"
+            }
+            return
+        }
         val g = groups.getOrElse(groupIndex) { ALL }
         val head = if (inEpisodes) seriesTitle else section.label
         val where = if (g == ALL || inEpisodes && g == BACK) "" else "  ·  $g"
@@ -438,6 +479,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilter() {
+        if (searching()) {
+            shown = hits ?: shown
+            refreshLists()
+            return
+        }
         val g = groups.getOrElse(groupIndex) { ALL }
         shown = when (g) {
             ALL -> all
@@ -455,6 +501,7 @@ class MainActivity : AppCompatActivity() {
         channelAdapter.poster = poster
         (channelList.layoutManager as GridLayoutManager).spanCount = spanFor(poster)
         updateInfo()
+        updateSearchHint()
         channelAdapter.size = shown.size
         channelAdapter.selected = shown.indexOfFirst { it.url == current?.url }
         channelAdapter.notifyDataSetChanged()
@@ -506,6 +553,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchSection(sec: Section, force: Boolean = false) {
+        clearSearch()
         inEpisodes = false
         section = sec
         updateSectionButtons()
@@ -577,6 +625,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun enterEpisodes(title: String, eps: List<Channel>) {
+        clearSearch()
         if (!inEpisodes) {
             savedAll = all
             savedGroups = groups
@@ -597,6 +646,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun leaveEpisodes() {
         if (!inEpisodes) return
+        clearSearch()
         inEpisodes = false
         all = savedAll
         groups = savedGroups
@@ -606,6 +656,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onGroupClick(pos: Int) {
+        clearSearch()
         if (inEpisodes && pos == 0) {
             leaveEpisodes()
             focusChannel(0)
@@ -625,6 +676,10 @@ class MainActivity : AppCompatActivity() {
         }
         play(ch)
         closePanel()
+        if (searching()) {
+            clearSearch()
+            applyFilter()
+        }
     }
 
     private fun toggleFav(pos: Int) {
@@ -655,6 +710,83 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------------------------------------------------------- búsqueda
+
+    private fun searching() = query.length >= 2
+
+    private fun norm(s: String): String =
+        diacritics.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase()
+
+    private fun onQueryChanged(text: String) {
+        query = text.trim()
+        ui.removeCallbacks(runSearchTask)
+        if (searching()) {
+            ui.postDelayed(runSearchTask, 200)
+        } else {
+            searchToken++
+            hits = null
+            applyFilter()
+        }
+    }
+
+    private fun clearSearch() {
+        ui.removeCallbacks(runSearchTask)
+        searchToken++
+        query = ""
+        hits = null
+        if (searchBox.text.isNotEmpty()) {
+            muteSearch = true
+            searchBox.setText("")
+            muteSearch = false
+        }
+    }
+
+    /** Filtra en segundo plano para que escribir no se atasque con listas de miles de títulos. */
+    private fun runSearch() {
+        if (!searching()) return
+        val q = norm(query)
+        val base = all
+        val token = ++searchToken
+        searchIo.execute {
+            var names = normNames
+            if (normFor !== base) {
+                names = base.map { norm(it.name) }
+                normNames = names
+                normFor = base
+            }
+            val out = ArrayList<Channel>()
+            for (i in base.indices) if (names[i].contains(q)) out.add(base[i])
+            ui.post {
+                if (token == searchToken && base === all) {
+                    hits = out
+                    applyFilter()
+                }
+            }
+        }
+    }
+
+    private fun updateSearchHint() {
+        searchBox.hint = when {
+            inEpisodes -> "Buscar en episodios"
+            section == Section.LIVE -> "Buscar en canales"
+            section == Section.MOVIES -> "Buscar en películas"
+            else -> "Buscar en series"
+        }
+    }
+
+    private fun focusSearch() {
+        searchBox.requestFocus()
+        searchBox.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(searchBox, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(searchBox.windowToken, 0)
+    }
+
     // ---------------------------------------------------------------- interfaz
 
     private fun openSetup() {
@@ -679,6 +811,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closePanel() {
+        hideKeyboard()
         panel.visibility = View.GONE
         panelVisible = false
     }
@@ -717,6 +850,14 @@ class MainActivity : AppCompatActivity() {
 
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             if (down) togglePause()
+            return true
+        }
+
+        if (code == KeyEvent.KEYCODE_SEARCH) {
+            if (down) {
+                if (!panelVisible) openPanel()
+                focusSearch()
+            }
             return true
         }
 
