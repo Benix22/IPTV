@@ -110,19 +110,11 @@
                 android:visibility="gone" />
 
             <Button
-                android:id="@+id/btnSearch"
-                style="@style/BtnSmall"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="Buscar" />
-
-            <Button
                 android:id="@+id/btnTracks"
                 style="@style/BtnSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:text="Audio y subtítulos" />
 
             <Button

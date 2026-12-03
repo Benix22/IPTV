@@ -178,7 +178,6 @@ class MainActivity : AppCompatActivity() {
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
         findViewById<Button>(R.id.btnClose).setOnClickListener { closePanel() }
-        findViewById<Button>(R.id.btnSearch).setOnClickListener { focusSearch() }
         findViewById<Button>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSetup() }
         findViewById<Button>(R.id.btnRefresh).setOnClickListener {
