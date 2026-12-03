@@ -238,17 +238,23 @@
         <Button
             android:id="@+id/barAudio"
             style="@style/Btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:text="Audio" />
 
         <Button
             android:id="@+id/barSubs"
             style="@style/Btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="Subtítulos" />
 
         <Button
             android:id="@+id/barList"
             style="@style/Btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="Lista" />
     </LinearLayout>
