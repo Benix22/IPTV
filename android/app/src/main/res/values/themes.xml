@@ -34,6 +34,19 @@
         <item name="android:minHeight">32dp</item>
     </style>
 
+    <style name="RailBtn">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:layout_marginBottom">3dp</item>
+        <item name="android:background">@drawable/rail_item_bg</item>
+        <item name="android:tint">@color/rail_tint</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
     <style name="Section">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>

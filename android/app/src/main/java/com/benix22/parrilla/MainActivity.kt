@@ -54,9 +54,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var info: TextView
     private lateinit var sectionRow: View
-    private lateinit var btnLive: Button
-    private lateinit var btnMovies: Button
-    private lateinit var btnSeries: Button
+    private lateinit var btnLive: View
+    private lateinit var btnMovies: View
+    private lateinit var btnSeries: View
+    private lateinit var railLabel: TextView
     private lateinit var searchBox: EditText
 
     private var player: ExoPlayer? = null
@@ -145,6 +146,15 @@ class MainActivity : AppCompatActivity() {
         btnLive = findViewById(R.id.btnLive)
         btnMovies = findViewById(R.id.btnMovies)
         btnSeries = findViewById(R.id.btnSeries)
+        railLabel = findViewById(R.id.railLabel)
+        for (id in intArrayOf(
+            R.id.btnLive, R.id.btnMovies, R.id.btnSeries,
+            R.id.btnTracks, R.id.btnRefresh, R.id.btnSettings
+        )) {
+            findViewById<View>(id).setOnFocusChangeListener { v, focused ->
+                if (focused) showRailLabel(v) else railLabel.visibility = View.GONE
+            }
+        }
         searchBox = findViewById(R.id.searchBox)
         searchBox.doAfterTextChanged { if (!muteSearch) onQueryChanged(it?.toString() ?: "") }
         searchBox.setOnEditorActionListener { _, actionId, _ ->
@@ -177,10 +187,10 @@ class MainActivity : AppCompatActivity() {
         btnLive.setOnClickListener { switchSection(Section.LIVE) }
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
-        findViewById<Button>(R.id.btnClose).setOnClickListener { closePanel() }
-        findViewById<Button>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
-        findViewById<Button>(R.id.btnSettings).setOnClickListener { openSetup() }
-        findViewById<Button>(R.id.btnRefresh).setOnClickListener {
+        findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
+        findViewById<View>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
+        findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
+        findViewById<View>(R.id.btnRefresh).setOnClickListener {
             if (section == Section.LIVE) {
                 closePanel()
                 refresh(false)
@@ -477,7 +487,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun spanFor(poster: Boolean): Int {
         val d = resources.displayMetrics.density
-        val avail = resources.displayMetrics.widthPixels - (56 + 190 + 16 + 24) * d
+        val avail = resources.displayMetrics.widthPixels - (64 + 34 + 160 + 12 + 24) * d
         val cell = ((if (poster) CardAdapter.POSTER_W else CardAdapter.WIDE_W) + 14) * d
         return (avail / cell).toInt().coerceAtLeast(2)
     }
@@ -547,13 +557,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSectionButtons() {
         sectionRow.visibility = if (repo.xtreamMode()) View.VISIBLE else View.GONE
-        fun mark(b: Button, s: Section) {
-            b.text = s.label
-            b.isSelected = section == s
-        }
-        mark(btnLive, Section.LIVE)
-        mark(btnMovies, Section.MOVIES)
-        mark(btnSeries, Section.SERIES)
+        btnLive.isSelected = section == Section.LIVE
+        btnMovies.isSelected = section == Section.MOVIES
+        btnSeries.isSelected = section == Section.SERIES
     }
 
     private fun switchSection(sec: Section, force: Boolean = false) {
@@ -817,6 +823,19 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- interfaz
 
+    /** Nombre del botón del carril lateral, flotando a su derecha mientras tiene el foco. */
+    private fun showRailLabel(v: View) {
+        val text = v.contentDescription ?: return
+        railLabel.text = text
+        railLabel.visibility = View.VISIBLE
+        railLabel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val a = IntArray(2)
+        val b = IntArray(2)
+        v.getLocationInWindow(a)
+        findViewById<View>(R.id.root).getLocationInWindow(b)
+        railLabel.translationY = (a[1] - b[1] + (v.height - railLabel.measuredHeight) / 2).toFloat()
+    }
+
     private fun openSetup() {
         closePanel()
         setupLauncher.launch(Intent(this, SetupActivity::class.java))
@@ -840,6 +859,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun closePanel() {
         hideKeyboard()
+        railLabel.visibility = View.GONE
         panel.visibility = View.GONE
         panelVisible = false
     }
