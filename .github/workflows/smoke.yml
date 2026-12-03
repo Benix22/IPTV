@@ -32,3 +32,4 @@ jobs:
             adb logcat -d -s AndroidRuntime:E System.err:W DEBUG:F > crash.txt || true
             echo "=== CRASH LOG ==="; cat crash.txt; echo "=== END ==="
             adb shell pidof com.benix22.parrilla || echo "APP NOT RUNNING"
+# v1.8.0

@@ -192,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
         playBar = findViewById(R.id.playBar)
+        splash = findViewById(R.id.splash)
         findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
         findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
@@ -411,6 +412,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var playBar: View
+    private lateinit var splash: View
+
+    private fun hideSplash() {
+        if (splash.visibility == View.VISIBLE) splash.visibility = View.GONE
+    }
     private val autoHideBar = Runnable { hideBar() }
 
     private fun barVisible() = playBar.visibility == View.VISIBLE
@@ -458,6 +464,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- lista
 
     private fun setChannels(list: List<Channel>, auto: Boolean) {
+        hideSplash()
         all = list
         val names = list.map { it.group }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
         groups = listOf(ALL, FAV) + names
@@ -554,6 +561,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 ui.post {
+                    hideSplash()
                     if (liveList.isEmpty()) {
                         showStatus(
                             "No se pudo cargar la lista\n${e.message ?: e.javaClass.simpleName}\n\n" +
@@ -852,11 +860,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSetup() {
+        hideSplash()
         closePanel()
         setupLauncher.launch(Intent(this, SetupActivity::class.java))
     }
 
     private fun openPanel() {
+        hideSplash()
         hideBar()
         val playingLive = current != null && !vodPlaying
         panel.setBackgroundColor(if (playingLive) 0xEE0B0D12.toInt() else 0xFF0B0D12.toInt())
