@@ -11,8 +11,8 @@ android {
         applicationId = "com.benix22.parrilla"
         minSdk = 22
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.6.0"
+        versionCode = 15
+        versionName = "1.7.0"
     }
 
     // Clave fija para que las actualizaciones se instalen encima de la versión anterior.

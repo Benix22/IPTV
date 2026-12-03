@@ -100,12 +100,6 @@
                 android:src="@drawable/ic_cc" />
 
             <ImageButton
-                android:id="@+id/btnRefresh"
-                style="@style/RailBtn"
-                android:contentDescription="Actualizar lista"
-                android:src="@drawable/ic_refresh" />
-
-            <ImageButton
                 android:id="@+id/btnSettings"
                 style="@style/RailBtn"
                 android:contentDescription="Ajustes"
@@ -227,6 +221,36 @@
                 android:textColor="@color/muted"
                 android:textSize="11sp" />
         </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/playBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp"
+        android:background="@color/osd_bg"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/barAudio"
+            style="@style/Btn"
+            android:text="Audio" />
+
+        <Button
+            android:id="@+id/barSubs"
+            style="@style/Btn"
+            android:layout_marginStart="8dp"
+            android:text="Subtítulos" />
+
+        <Button
+            android:id="@+id/barList"
+            style="@style/Btn"
+            android:layout_marginStart="8dp"
+            android:text="Lista" />
     </LinearLayout>
 
     <TextView

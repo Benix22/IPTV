@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         railLabel = findViewById(R.id.railLabel)
         for (id in intArrayOf(
             R.id.btnLive, R.id.btnMovies, R.id.btnSeries,
-            R.id.btnTracks, R.id.btnRefresh, R.id.btnSettings
+            R.id.btnTracks, R.id.btnSettings
         )) {
             findViewById<View>(id).setOnFocusChangeListener { v, focused ->
                 if (focused) showRailLabel(v) else railLabel.visibility = View.GONE
@@ -170,6 +170,7 @@ class MainActivity : AppCompatActivity() {
             when {
                 panelVisible -> closePanel()
                 liveList.isEmpty() && all.isEmpty() -> openSetup()
+                current != null -> if (barVisible()) hideBar() else showBar()
                 else -> openPanel()
             }
         }
@@ -190,14 +191,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
         findViewById<View>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
-        findViewById<View>(R.id.btnRefresh).setOnClickListener {
-            if (section == Section.LIVE) {
-                closePanel()
-                refresh(false)
-            } else {
-                switchSection(section, true)
-            }
-        }
+        playBar = findViewById(R.id.playBar)
+        findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
+        findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
+        findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
 
         updateSectionButtons()
         refreshLists()
@@ -411,6 +408,24 @@ class MainActivity : AppCompatActivity() {
                 d.dismiss()
             }
             .show()
+    }
+
+    private lateinit var playBar: View
+    private val autoHideBar = Runnable { hideBar() }
+
+    private fun barVisible() = playBar.visibility == View.VISIBLE
+
+    private fun showBar() {
+        if (current == null) return
+        playBar.visibility = View.VISIBLE
+        findViewById<View>(R.id.barAudio).requestFocus()
+        ui.removeCallbacks(autoHideBar)
+        ui.postDelayed(autoHideBar, 7000)
+    }
+
+    private fun hideBar() {
+        ui.removeCallbacks(autoHideBar)
+        playBar.visibility = View.GONE
     }
 
     private fun togglePause() {
@@ -842,6 +857,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPanel() {
+        hideBar()
         val playingLive = current != null && !vodPlaying
         panel.setBackgroundColor(if (playingLive) 0xEE0B0D12.toInt() else 0xFF0B0D12.toInt())
         findViewById<View>(R.id.btnClose).visibility = if (current != null) View.VISIBLE else View.GONE
@@ -922,6 +938,17 @@ class MainActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(event)
         }
 
+        if (barVisible()) {
+            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MENU) {
+                if (down) { hideBar(); if (code == KeyEvent.KEYCODE_MENU) openPanel() }
+                return true
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) return true
+            ui.removeCallbacks(autoHideBar)
+            ui.postDelayed(autoHideBar, 7000)
+            return super.dispatchKeyEvent(event)
+        }
+
         if (vodPlaying) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
@@ -937,7 +964,11 @@ class MainActivity : AppCompatActivity() {
                     if (downRepeat) seekBy(30000)
                     return true
                 }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (down) showBar()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU -> {
                     if (down) openPanel()
                     return true
                 }
@@ -962,7 +993,13 @@ class MainActivity : AppCompatActivity() {
                 if (down) step(1)
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (down) {
+                    if (current != null) showBar()
+                    else if (liveList.isEmpty() && all.isEmpty()) openSetup() else openPanel()
+                }
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> {
                 if (down) {
                     if (liveList.isEmpty() && all.isEmpty()) openSetup() else openPanel()
@@ -977,6 +1014,7 @@ class MainActivity : AppCompatActivity() {
     override fun onBackPressed() {
         when {
             panelVisible -> closePanel()
+            barVisible() -> hideBar()
             vodPlaying -> {
                 // Atrás durante una película o serie: para y vuelve al menú.
                 player?.stop()
