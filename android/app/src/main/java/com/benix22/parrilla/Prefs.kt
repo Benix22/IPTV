@@ -88,6 +88,18 @@ class Prefs(context: Context) {
             sp.edit().putInt("resizeMode", v).apply()
         }
 
+    fun sortMode(key: String): Int = sp.getInt("sort_$key", 0)
+
+    fun setSortMode(key: String, v: Int) {
+        sp.edit().putInt("sort_$key", v).apply()
+    }
+
+    fun hiddenGroups(key: String): MutableSet<String> = parseFavs(str("hidden_$key"))
+
+    fun setHiddenGroups(key: String, s: Set<String>) {
+        put("hidden_$key", JSONArray(s.toList()).toString())
+    }
+
     fun loadProgress(): List<Progress> {
         val out = ArrayList<Progress>()
         try {

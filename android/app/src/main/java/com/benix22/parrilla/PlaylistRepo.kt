@@ -278,6 +278,7 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
                     var icon = ""
                     var cat = ""
                     var ext = ""
+                    var added = ""
                     r.beginObject()
                     while (r.hasNext()) {
                         when (r.nextName()) {
@@ -286,6 +287,7 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
                             "stream_icon", "cover" -> icon = str(r)
                             "category_id" -> cat = str(r)
                             "container_extension" -> ext = str(r)
+                            "added", "last_modified" -> added = str(r)
                             else -> r.skipValue()
                         }
                     }
@@ -300,6 +302,7 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
                         }
                         w.write(
                             "#EXTINF:-1 tvg-logo=\"" + icon.replace('"', ' ') +
+                                "\" tvg-added=\"" + added.filter { it.isDigit() } +
                                 "\" group-title=\"" + group + "\"," + title + "\n" + url + "\n"
                         )
                         count++
@@ -324,6 +327,12 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
     /** Devuelve películas o series; usa el archivo guardado salvo que se fuerce la descarga. Bloqueante. */
     @Synchronized
     fun loadVodSection(sec: Section, force: Boolean): List<Channel> {
+        // Las copias antiguas no traen la fecha de novedad: se descargan de nuevo una vez.
+        val mark = File(dir, "vod.v2")
+        if (!mark.exists()) {
+            clearVodCache()
+            mark.writeText("2")
+        }
         val f = cacheFile(sec)
         if (force || !f.exists()) downloadXtreamSection(sec)
         return f.bufferedReader(Charsets.UTF_8).useLines { M3uParser.parseLines(it) }

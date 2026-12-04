@@ -12,6 +12,7 @@ object M3uParser {
         var name = ""
         var group = ""
         var logo = ""
+        var added = 0L
         var have = false
 
         for (raw in lines) {
@@ -30,6 +31,7 @@ object M3uParser {
                 name = title.ifEmpty { a["tvg-name"] ?: "Sin nombre" }
                 group = (a["group-title"] ?: "").trim()
                 logo = a["tvg-logo"] ?: ""
+                added = a["tvg-added"]?.toLongOrNull() ?: 0L
                 have = true
             } else if (l.startsWith("#EXTGRP:")) {
                 if (have && group.isEmpty()) group = l.substring(8).trim()
@@ -42,13 +44,15 @@ object M3uParser {
                         if (have) name else url,
                         group.ifEmpty { "Sin grupo" },
                         logo,
-                        url
+                        url,
+                        added
                     )
                 )
                 have = false
                 name = ""
                 group = ""
                 logo = ""
+                added = 0L
             }
         }
         return out

@@ -162,6 +162,16 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
+                <Button
+                    android:id="@+id/btnOrganize"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:minHeight="0dp"
+                    android:text="⇅ Organizar"
+                    android:textSize="13sp" />
+
                 <EditText
                     android:id="@+id/searchBox"
                     android:layout_width="240dp"

@@ -116,7 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     private val groupAdapter = RowAdapter(
         onClick = { pos -> onGroupClick(pos) },
-        onLong = { }
+        onLong = { pos -> onGroupLong(pos) }
     )
     private val channelAdapter = CardAdapter(
         onClick = { pos -> onChannelClick(pos) },
@@ -201,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
         findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
+        findViewById<View>(R.id.btnOrganize).setOnClickListener { showOrganize() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
         playBar = findViewById(R.id.playBar)
         splash = findViewById(R.id.splash)
@@ -489,6 +490,100 @@ class MainActivity : AppCompatActivity() {
                 else if (known) prefs.prefAudio = lang!!
                 showOsd(names[which])
                 d.dismiss()
+            }
+            .show()
+    }
+
+    // ---------------------------------------------------------------- organizar
+
+    private fun sortedList(l: List<Channel>): List<Channel> {
+        var mode = prefs.sortMode(section.key)
+        if (section == Section.LIVE && mode == 2) mode = 0
+        return when (mode) {
+            1 -> l.sortedWith { a, b -> a.name.trim().compareTo(b.name.trim(), ignoreCase = true) }
+            2 -> l.sortedByDescending { it.added }
+            else -> l
+        }
+    }
+
+    private fun sortLabel(): String = when {
+        prefs.sortMode(section.key) == 1 -> "nombre A–Z"
+        prefs.sortMode(section.key) == 2 && section != Section.LIVE -> "novedades"
+        else -> "orden del proveedor"
+    }
+
+    private fun showOrganize() {
+        if (inEpisodes) {
+            showOsd("No disponible dentro de una serie")
+            return
+        }
+        if (all.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle("Organizar " + section.noun)
+            .setItems(arrayOf("Ordenar por: " + sortLabel(), "Categorías visibles…")) { _, which ->
+                if (which == 0) showSortMenu() else showCategoryManager()
+            }
+            .show()
+    }
+
+    private fun showSortMenu() {
+        val opts = if (section == Section.LIVE) arrayOf("Orden del proveedor", "Nombre A–Z")
+        else arrayOf("Orden del proveedor", "Nombre A–Z", "Novedades primero")
+        var cur = prefs.sortMode(section.key)
+        if (cur >= opts.size) cur = 0
+        AlertDialog.Builder(this)
+            .setTitle("Ordenar " + section.noun)
+            .setSingleChoiceItems(opts, cur) { d, which ->
+                prefs.setSortMode(section.key, which)
+                d.dismiss()
+                applyFilter()
+                focusChannel(0)
+            }
+            .show()
+    }
+
+    private fun showCategoryManager() {
+        val cats = all.map { it.group }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        if (cats.isEmpty()) return
+        val hidden = prefs.hiddenGroups(section.key)
+        val checked = BooleanArray(cats.size) { cats[it] !in hidden }
+        AlertDialog.Builder(this)
+            .setTitle("Categorías visibles")
+            .setMultiChoiceItems(cats.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Guardar") { _, _ ->
+                val h = LinkedHashSet<String>()
+                for (i in cats.indices) if (!checked[i]) h.add(cats[i])
+                prefs.setHiddenGroups(section.key, h)
+                setChannels(all, false)
+                focusChannel(0)
+            }
+            .setNeutralButton("Mostrar todas") { _, _ ->
+                prefs.setHiddenGroups(section.key, emptySet())
+                setChannels(all, false)
+                focusChannel(0)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun onGroupLong(pos: Int) {
+        val g = groups.getOrNull(pos) ?: return
+        if (inEpisodes || g == ALL || g == FAV || g == CONT || g == BACK) {
+            showOrganize()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("«$g»")
+            .setItems(arrayOf("Ocultar esta categoría", "Organizar…")) { _, which ->
+                if (which == 1) {
+                    showOrganize()
+                } else {
+                    val h = prefs.hiddenGroups(section.key)
+                    h.add(g)
+                    prefs.setHiddenGroups(section.key, h)
+                    setChannels(all, false)
+                    focusChannel(0)
+                }
             }
             .show()
     }
@@ -943,7 +1038,9 @@ class MainActivity : AppCompatActivity() {
     private fun setChannels(list: List<Channel>, auto: Boolean) {
         hideSplash()
         all = list
-        val names = list.map { it.group }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+        val hidden = prefs.hiddenGroups(section.key)
+        val names = list.map { it.group }.distinct().filter { it !in hidden }
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
         groups = (if (section == Section.LIVE) listOf(ALL, FAV) else listOf(ALL, FAV, CONT)) + names
         val idx = if (section == Section.LIVE) groups.indexOf(prefs.lastGroup) else -1
         groupIndex = if (idx < 0) 0 else idx
@@ -1004,6 +1101,11 @@ class MainActivity : AppCompatActivity() {
             CONT -> contList()
             else -> all.filter { it.group == g }
         }
+        if (g == ALL && !inEpisodes) {
+            val hid = prefs.hiddenGroups(section.key)
+            if (hid.isNotEmpty()) shown = shown.filter { it.group !in hid }
+        }
+        if (g != CONT && !inEpisodes) shown = sortedList(shown)
         refreshLists()
     }
 
@@ -1283,6 +1385,7 @@ class MainActivity : AppCompatActivity() {
         if (!searching()) return
         val q = norm(query)
         val base = all
+        val hid = prefs.hiddenGroups(section.key).toSet()
         val token = ++searchToken
         searchIo.execute {
             var names = normNames
@@ -1292,7 +1395,7 @@ class MainActivity : AppCompatActivity() {
                 normFor = base
             }
             val out = ArrayList<Channel>()
-            for (i in base.indices) if (names[i].contains(q)) out.add(base[i])
+            for (i in base.indices) if (names[i].contains(q) && (hid.isEmpty() || base[i].group !in hid)) out.add(base[i])
             ui.post {
                 if (token == searchToken && base === all) {
                     hits = out
