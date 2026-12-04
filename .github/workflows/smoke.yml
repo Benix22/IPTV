@@ -34,3 +34,4 @@ jobs:
             adb shell pidof com.slrsoluciones.iptvme || echo "APP NOT RUNNING"
 # v1.8.0
 # 1.10
+# 1.11
