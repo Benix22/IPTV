@@ -33,3 +33,4 @@ jobs:
             echo "=== CRASH LOG ==="; cat crash.txt; echo "=== END ==="
             adb shell pidof com.slrsoluciones.iptvme || echo "APP NOT RUNNING"
 # v1.8.0
+# 1.10
