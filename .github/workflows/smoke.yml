@@ -27,9 +27,9 @@ jobs:
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
-            adb shell am start -n com.benix22.parrilla/.MainActivity
+            adb shell am start -n com.slrsoluciones.iptvme/com.benix22.parrilla.MainActivity
             sleep 12
             adb logcat -d -s AndroidRuntime:E System.err:W DEBUG:F > crash.txt || true
             echo "=== CRASH LOG ==="; cat crash.txt; echo "=== END ==="
-            adb shell pidof com.benix22.parrilla || echo "APP NOT RUNNING"
+            adb shell pidof com.slrsoluciones.iptvme || echo "APP NOT RUNNING"
 # v1.8.0

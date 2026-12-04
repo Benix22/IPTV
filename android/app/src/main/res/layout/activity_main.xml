@@ -46,7 +46,7 @@
         <ImageView
             android:layout_width="88dp"
             android:layout_height="88dp"
-            android:contentDescription="Parrilla"
+            android:contentDescription="IPTV Me"
             android:src="@drawable/ic_launcher" />
 
         <TextView
@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:letterSpacing="0.2"
-            android:text="PARRILLA"
+            android:text="IPTV ME"
             android:textColor="@color/accent"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -160,7 +160,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.15"
-                    android:text="PARRILLA"
+                    android:text="IPTV ME"
                     android:textColor="@color/accent"
                     android:textSize="16sp"
                     android:textStyle="bold" />
