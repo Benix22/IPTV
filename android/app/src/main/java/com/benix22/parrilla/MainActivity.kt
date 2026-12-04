@@ -605,7 +605,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.dClose).setOnClickListener { hideDetail() }
         updateDetailFav()
 
-        panel.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        (panel as android.view.ViewGroup).descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
         detail.visibility = View.VISIBLE
         play.requestFocus()
 
@@ -639,7 +639,7 @@ class MainActivity : AppCompatActivity() {
         val ch = detailCh
         detail.visibility = View.GONE
         detailCh = null
-        panel.descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        (panel as android.view.ViewGroup).descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
         if (restoreFocus && ch != null) {
             val i = shown.indexOfFirst { it.url == ch.url }
             focusChannel(if (i < 0) 0 else i)

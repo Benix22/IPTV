@@ -11,7 +11,7 @@ android {
         applicationId = "com.slrsoluciones.iptvme"
         minSdk = 22
         targetSdk = 34
-        versionCode = 23
+        versionCode = 24
         versionName = "1.11.0"
     }
 
