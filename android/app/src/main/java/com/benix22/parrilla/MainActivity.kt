@@ -196,6 +196,32 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
         findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
+        seekBar = findViewById(R.id.seekBar)
+        seekPos = findViewById(R.id.seekPos)
+        seekDur = findViewById(R.id.seekDur)
+        seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val d = player?.duration ?: return
+                if (d == C.TIME_UNSET || d <= 0) return
+                seekPos.text = fmt(d * progress / 1000)
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {
+                ui.removeCallbacks(autoHideBar)
+                seeking = true
+            }
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
+                seeking = false
+                val d = player?.duration ?: return
+                if (d != C.TIME_UNSET && d > 0) player?.seekTo(d * sb.progress / 1000)
+                ui.postDelayed(autoHideBar, 7000)
+            }
+        })
+        findViewById<View>(R.id.barBack).setOnClickListener { seekBy(-15000); keepBar() }
+        findViewById<View>(R.id.barFwd).setOnClickListener { seekBy(30000); keepBar() }
+        findViewById<View>(R.id.barPlay).setOnClickListener { togglePause(); keepBar() }
+        findViewById<View>(R.id.barNext).setOnClickListener { stepEpisode(1) }
+        findViewById<View>(R.id.barPrev).setOnClickListener { stepEpisode(-1) }
 
         updateSectionButtons()
         refreshLists()
@@ -421,16 +447,61 @@ class MainActivity : AppCompatActivity() {
 
     private fun barVisible() = playBar.visibility == View.VISIBLE
 
-    private fun showBar() {
-        if (current == null) return
-        playBar.visibility = View.VISIBLE
-        findViewById<View>(R.id.barAudio).requestFocus()
+    private lateinit var seekBar: android.widget.SeekBar
+    private lateinit var seekPos: TextView
+    private lateinit var seekDur: TextView
+    private var seeking = false
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!barVisible()) return
+            val p = player
+            if (p != null && !seeking) {
+                val d = p.duration
+                val pos = p.currentPosition
+                seekPos.text = fmt(pos)
+                if (d != C.TIME_UNSET && d > 0) {
+                    seekDur.text = fmt(d)
+                    seekBar.progress = (pos * 1000 / d).toInt().coerceIn(0, 1000)
+                }
+            }
+            ui.postDelayed(this, 500)
+        }
+    }
+
+    private fun keepBar() {
         ui.removeCallbacks(autoHideBar)
         ui.postDelayed(autoHideBar, 7000)
     }
 
+    private fun episodePos(): Int = if (inEpisodes) shown.indexOfFirst { it.url == current?.url } else -1
+
+    private fun stepEpisode(delta: Int) {
+        val i = episodePos()
+        val j = i + delta
+        if (i >= 0 && j in shown.indices) {
+            hideBar()
+            play(shown[j])
+        }
+    }
+
+    private fun showBar() {
+        if (current == null) return
+        val vod = vodPlaying
+        findViewById<View>(R.id.seekRow).visibility = if (vod) View.VISIBLE else View.GONE
+        val i = episodePos()
+        findViewById<View>(R.id.barPrev).visibility = if (i > 0) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.barNext).visibility =
+            if (i >= 0 && i + 1 < shown.size) View.VISIBLE else View.GONE
+        playBar.visibility = View.VISIBLE
+        findViewById<View>(if (vod) R.id.barPlay else R.id.barAudio).requestFocus()
+        keepBar()
+        ui.removeCallbacks(tick)
+        ui.post(tick)
+    }
+
     private fun hideBar() {
         ui.removeCallbacks(autoHideBar)
+        ui.removeCallbacks(tick)
         playBar.visibility = View.GONE
     }
 
@@ -949,11 +1020,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (barVisible()) {
-            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MENU) {
+            if (code == KeyEvent.KEYCODE_MENU || (code == KeyEvent.KEYCODE_DPAD_UP && !vodPlaying)) {
                 if (down) { hideBar(); if (code == KeyEvent.KEYCODE_MENU) openPanel() }
                 return true
             }
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN) return true
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN && !vodPlaying) return true
             ui.removeCallbacks(autoHideBar)
             ui.postDelayed(autoHideBar, 7000)
             return super.dispatchKeyEvent(event)
