@@ -25,13 +25,13 @@
         android:background="@color/osd_bg"
         android:ellipsize="end"
         android:maxWidth="600dp"
-        android:maxLines="1"
+        android:maxLines="3"
         android:paddingStart="20dp"
         android:paddingTop="10dp"
         android:paddingEnd="20dp"
         android:paddingBottom="10dp"
         android:textColor="@color/text"
-        android:textSize="26sp"
+        android:textSize="22sp"
         android:visibility="gone" />
 
     <LinearLayout
@@ -224,6 +224,18 @@
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
+                    <TextView
+                        android:id="@+id/epgLine"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginBottom="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/accent"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/channelList"
                         android:layout_width="match_parent"
@@ -259,6 +271,19 @@
         android:orientation="vertical"
         android:padding="10dp"
         android:visibility="gone">
+
+        <TextView
+            android:id="@+id/barEpg"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:maxWidth="460dp"
+            android:textColor="@color/text"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/seekRow"
@@ -378,6 +403,107 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="Lista" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/detail"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F00B0D12"
+        android:clickable="true"
+        android:orientation="horizontal"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/dPoster"
+            android:layout_width="150dp"
+            android:layout_height="225dp"
+            android:background="@drawable/thumb_bg"
+            android:contentDescription="Carátula"
+            android:scaleType="centerCrop" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="20dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/dTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/text"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/dMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/accent"
+                android:textSize="13sp" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="10dp"
+                android:layout_weight="1"
+                android:focusable="false"
+                android:scrollbars="none">
+
+                <TextView
+                    android:id="@+id/dPlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingMultiplier="1.15"
+                    android:textColor="@color/text"
+                    android:textSize="14sp" />
+            </ScrollView>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/dPlay"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="▶ Reproducir" />
+
+                <Button
+                    android:id="@+id/dRestart"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="↺ Desde el principio"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/dFav"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="☆ Favorito" />
+
+                <Button
+                    android:id="@+id/dClose"
+                    style="@style/Btn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="✕" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 

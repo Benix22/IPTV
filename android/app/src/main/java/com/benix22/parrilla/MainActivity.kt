@@ -9,6 +9,10 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.ImageView
+import coil.load
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
@@ -41,6 +45,7 @@ class MainActivity : AppCompatActivity() {
         const val ALL = "Todos"
         const val FAV = "★ Favoritos"
         const val BACK = "◀ Series"
+        const val CONT = "▶ Continuar viendo"
         const val SERIES_SCHEME = "series://"
     }
 
@@ -192,6 +197,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
         playBar = findViewById(R.id.playBar)
         splash = findViewById(R.id.splash)
+        detail = findViewById(R.id.detail)
+        epgLine = findViewById(R.id.epgLine)
+        channelAdapter.onFocus = { pos ->
+            epgPos = pos
+            ui.removeCallbacks(epgTask)
+            ui.postDelayed(epgTask, 300)
+        }
         findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
         findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
@@ -253,6 +265,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        saveProgressNow()
         resumeMs = if (vodPlaying) (player?.currentPosition ?: 0L) else 0L
         releasePlayer()
     }
@@ -263,6 +276,7 @@ class MainActivity : AppCompatActivity() {
         io.shutdownNow()
         searchIo.shutdownNow()
         preloadIo.shutdownNow()
+        epgIo.shutdownNow()
     }
 
     // ---------------------------------------------------------------- reproductor
@@ -284,7 +298,10 @@ class MainActivity : AppCompatActivity() {
                         retries = 0
                         hideStatus()
                     }
-                    Player.STATE_ENDED -> if (vodPlaying) playNextEpisode()
+                    Player.STATE_ENDED -> if (vodPlaying) {
+                        current?.let { prefs.removeProgress(it.url) }
+                        playNextEpisode()
+                    }
                     else -> {}
                 }
             }
@@ -306,9 +323,15 @@ class MainActivity : AppCompatActivity() {
     private fun play(ch: Channel, startMs: Long = 0L) {
         current = ch
         vodPlaying = section != Section.LIVE
+        playSection = section
         retries = 0
         if (!vodPlaying) prefs.lastUrl = ch.url
         showOsd(ch.name)
+        ui.removeCallbacks(progressTick)
+        if (vodPlaying) ui.postDelayed(progressTick, 10000)
+        else epgFor(ch.url) { t ->
+            if (t.isNotEmpty() && current?.url == ch.url) showOsd(ch.name + "\n" + t)
+        }
         val p = player ?: return
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
         p.setMediaItem(MediaItem.fromUri(ch.url), if (startMs > 0) startMs else C.TIME_UNSET)
@@ -436,6 +459,204 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    // ---------------------------------------------------------------- guía, progreso y fichas
+
+    private val epgIo = Executors.newSingleThreadExecutor()
+    private val epgCache = HashMap<String, Pair<Long, String>>()
+    private var epgPos = -1
+    private lateinit var epgLine: TextView
+    private var playSection = Section.LIVE
+    private var seriesLogo = ""
+    private lateinit var detail: View
+    private var detailCh: Channel? = null
+
+    private val epgTask = Runnable {
+        val pos = epgPos
+        val ch = shown.getOrNull(pos)
+        if (ch == null || section != Section.LIVE || !panelVisible) return@Runnable
+        epgFor(ch.url) { t ->
+            if (epgPos == pos && epgLine.visibility != View.GONE) {
+                epgLine.text = t.replace("\n", "  ·  ")
+            }
+        }
+    }
+
+    private val progressTick = object : Runnable {
+        override fun run() {
+            saveProgressNow()
+            if (vodPlaying) ui.postDelayed(this, 10000)
+        }
+    }
+
+    private fun hm(sec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
+
+    private fun epgText(list: List<EpgItem>): String {
+        val now = System.currentTimeMillis() / 1000
+        val up = list.filter { it.end > now }.sortedBy { it.start }
+        if (up.isEmpty()) return ""
+        val a = up[0]
+        val sb = StringBuilder(if (a.start <= now) "Ahora: " else "A continuación: ")
+        sb.append(a.title).append(" (").append(hm(a.start)).append("–").append(hm(a.end)).append(")")
+        up.getOrNull(1)?.let { sb.append("\nDespués: ").append(it.title).append(" (").append(hm(it.start)).append(")") }
+        return sb.toString()
+    }
+
+    /** Guía del canal (Ahora / Después). Solo con acceso Xtream; guarda 2 minutos en memoria. */
+    private fun epgFor(url: String, cb: (String) -> Unit) {
+        if (!url.contains("/live/") || !repo.xtreamMode()) return
+        val c = epgCache[url]
+        if (c != null && System.currentTimeMillis() - c.first < 120000) {
+            cb(c.second)
+            return
+        }
+        try {
+            epgIo.execute {
+                val t = try { epgText(repo.shortEpg(url)) } catch (e: Exception) { "" }
+                ui.post {
+                    epgCache[url] = Pair(System.currentTimeMillis(), t)
+                    cb(t)
+                }
+            }
+        } catch (e: Exception) {
+            // la actividad se está cerrando
+        }
+    }
+
+    private fun resumePos(url: String): Long {
+        val p = prefs.progressFor(url) ?: return 0L
+        return if (p.pos > 15000) p.pos else 0L
+    }
+
+    private fun contList(): List<Channel> =
+        prefs.loadProgress().filter { it.section == section.key }.map { Channel(it.name, CONT, it.logo, it.url) }
+
+    /** Guarda dónde va la película o el episodio; si está casi acabado lo quita de «Continuar viendo». */
+    private fun saveProgressNow() {
+        val p = player ?: return
+        val ch = current ?: return
+        if (!vodPlaying) return
+        val dur = p.duration
+        val pos = p.currentPosition
+        if (dur == C.TIME_UNSET || dur <= 0 || pos < 20000) return
+        if (dur - pos < 90000 || pos * 100 / dur >= 95) {
+            prefs.removeProgress(ch.url)
+            return
+        }
+        val inEp = inEpisodes && all.any { it.url == ch.url }
+        val name = if (inEp) "$seriesTitle · ${ch.name}" else ch.name
+        val logo = if (inEp && seriesLogo.isNotBlank()) seriesLogo else ch.logo
+        prefs.saveProgress(Progress(ch.url, name, logo, playSection.key, pos, dur, System.currentTimeMillis()))
+    }
+
+    private fun toggleFavUrl(url: String) {
+        if (!favs.add(url)) favs.remove(url)
+        prefs.saveFavs(favs)
+        val copy = LinkedHashSet(favs)
+        io.execute {
+            try {
+                repo.pushFavs(copy)
+            } catch (e: Exception) {
+                // sin servidor o sin red: los favoritos siguen guardados en el dispositivo
+            }
+        }
+    }
+
+    private fun detailVisible() = detail.visibility == View.VISIBLE
+
+    private fun updateDetailFav() {
+        val ch = detailCh ?: return
+        findViewById<Button>(R.id.dFav).text = if (favs.contains(ch.url)) "★ En favoritos" else "☆ Favorito"
+    }
+
+    private fun showDetail(ch: Channel) {
+        detailCh = ch
+        val isSeries = ch.url.startsWith(SERIES_SCHEME)
+        val start = if (isSeries) 0L else resumePos(ch.url)
+        findViewById<TextView>(R.id.dTitle).text = ch.name
+        findViewById<TextView>(R.id.dMeta).text = ""
+        findViewById<TextView>(R.id.dPlot).text = "Cargando…"
+        val poster = findViewById<ImageView>(R.id.dPoster)
+        poster.setImageDrawable(null)
+        if (ch.logo.startsWith("http")) poster.load(ch.logo) { crossfade(150) }
+
+        val play = findViewById<Button>(R.id.dPlay)
+        val restart = findViewById<Button>(R.id.dRestart)
+        play.text = when {
+            isSeries -> "▶ Ver episodios"
+            start > 0 -> "▶ Reanudar " + fmt(start)
+            else -> "▶ Reproducir"
+        }
+        restart.visibility = if (start > 0) View.VISIBLE else View.GONE
+        play.setOnClickListener {
+            if (isSeries) {
+                hideDetail(false)
+                openSeries(ch)
+            } else playFromDetail(ch, start)
+        }
+        restart.setOnClickListener {
+            prefs.removeProgress(ch.url)
+            playFromDetail(ch, 0L)
+        }
+        findViewById<View>(R.id.dFav).setOnClickListener {
+            toggleFavUrl(ch.url)
+            updateDetailFav()
+            channelAdapter.notifyDataSetChanged()
+        }
+        findViewById<View>(R.id.dClose).setOnClickListener { hideDetail() }
+        updateDetailFav()
+
+        panel.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        detail.visibility = View.VISIBLE
+        play.requestFocus()
+
+        io.execute {
+            try {
+                val inf = repo.loadInfo(ch.url)
+                ui.post {
+                    if (detailCh?.url != ch.url) return@post
+                    findViewById<TextView>(R.id.dTitle).text = inf.title.ifBlank { ch.name }
+                    findViewById<TextView>(R.id.dMeta).text =
+                        listOf(inf.year, inf.duration, inf.genre, if (inf.rating.isNotBlank()) "★ " + inf.rating else "")
+                            .filter { it.isNotBlank() }.joinToString("  ·  ")
+                    var plot = inf.plot.ifBlank { "Sin sinopsis disponible." }
+                    if (inf.cast.isNotBlank()) plot += "\n\nReparto: " + inf.cast
+                    findViewById<TextView>(R.id.dPlot).text = plot
+                    if (!ch.logo.startsWith("http") && inf.cover.startsWith("http")) {
+                        poster.load(inf.cover) { crossfade(150) }
+                    }
+                }
+            } catch (e: Exception) {
+                ui.post {
+                    if (detailCh?.url == ch.url) {
+                        findViewById<TextView>(R.id.dPlot).text = "Sin más información disponible."
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hideDetail(restoreFocus: Boolean = true) {
+        val ch = detailCh
+        detail.visibility = View.GONE
+        detailCh = null
+        panel.descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        if (restoreFocus && ch != null) {
+            val i = shown.indexOfFirst { it.url == ch.url }
+            focusChannel(if (i < 0) 0 else i)
+        }
+    }
+
+    private fun playFromDetail(ch: Channel, startMs: Long) {
+        hideDetail(false)
+        play(ch, startMs)
+        closePanel()
+        if (startMs > 0) showOsd("Reanudando en " + fmt(startMs))
+        if (searching()) {
+            clearSearch()
+            applyFilter()
+        }
+    }
+
     private lateinit var playBar: View
     private lateinit var splash: View
 
@@ -492,6 +713,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.barNext).visibility =
             if (i >= 0 && i + 1 < shown.size) View.VISIBLE else View.GONE
         playBar.visibility = View.VISIBLE
+        val be = findViewById<TextView>(R.id.barEpg)
+        be.visibility = View.GONE
+        if (!vod) current?.let { c ->
+            epgFor(c.url) { t ->
+                if (t.isNotEmpty() && barVisible() && current?.url == c.url) {
+                    be.text = t
+                    be.visibility = View.VISIBLE
+                }
+            }
+        }
         findViewById<View>(if (vod) R.id.barPlay else R.id.barAudio).requestFocus()
         keepBar()
         ui.removeCallbacks(tick)
@@ -537,7 +768,7 @@ class MainActivity : AppCompatActivity() {
         hideSplash()
         all = list
         val names = list.map { it.group }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
-        groups = listOf(ALL, FAV) + names
+        groups = (if (section == Section.LIVE) listOf(ALL, FAV) else listOf(ALL, FAV, CONT)) + names
         val idx = if (section == Section.LIVE) groups.indexOf(prefs.lastGroup) else -1
         groupIndex = if (idx < 0) 0 else idx
         applyFilter()
@@ -594,6 +825,7 @@ class MainActivity : AppCompatActivity() {
         shown = when (g) {
             ALL -> all
             FAV -> all.filter { favs.contains(it.url) }
+            CONT -> contList()
             else -> all.filter { it.group == g }
         }
         refreshLists()
@@ -605,6 +837,9 @@ class MainActivity : AppCompatActivity() {
         groupAdapter.notifyDataSetChanged()
         val poster = !inEpisodes && section != Section.LIVE
         channelAdapter.poster = poster
+        epgLine.text = ""
+        epgLine.visibility =
+            if (section == Section.LIVE && !inEpisodes && repo.xtreamMode()) View.INVISIBLE else View.GONE
         (channelList.layoutManager as GridLayoutManager).spanCount = spanFor(poster)
         updateInfo()
         updateSearchHint()
@@ -708,6 +943,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSeries(ch: Channel) {
         val id = ch.url.removePrefix(SERIES_SCHEME)
+        seriesLogo = ch.logo
         showStatus("Cargando episodios de «${ch.name}»…")
         val token = ++loadToken
         io.execute {
@@ -773,12 +1009,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun onChannelClick(pos: Int) {
         val ch = shown.getOrNull(pos) ?: return
+        val cont = !searching() && groups.getOrElse(groupIndex) { ALL } == CONT
+        if (section != Section.LIVE && !inEpisodes && !cont) {
+            showDetail(ch)
+            return
+        }
         if (ch.url.startsWith(SERIES_SCHEME)) {
             openSeries(ch)
             return
         }
-        play(ch)
+        val start = if (section != Section.LIVE) resumePos(ch.url) else 0L
+        play(ch, start)
         closePanel()
+        if (start > 0) showOsd("Reanudando en " + fmt(start))
         if (searching()) {
             clearSearch()
             applyFilter()
@@ -787,16 +1030,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleFav(pos: Int) {
         val ch = shown.getOrNull(pos) ?: return
-        if (!favs.add(ch.url)) favs.remove(ch.url)
-        prefs.saveFavs(favs)
-        val copy = LinkedHashSet(favs)
-        io.execute {
-            try {
-                repo.pushFavs(copy)
-            } catch (e: Exception) {
-                // sin servidor o sin red: los favoritos siguen guardados en la tele
-            }
-        }
+        toggleFavUrl(ch.url)
         if (groups.getOrElse(groupIndex) { ALL } == FAV) {
             applyFilter()
             focusChannel(pos.coerceAtMost(shown.size - 1))
@@ -938,6 +1172,8 @@ class MainActivity : AppCompatActivity() {
     private fun openPanel() {
         hideSplash()
         hideBar()
+        saveProgressNow()
+        if (!searching() && groups.getOrElse(groupIndex) { ALL } == CONT) applyFilter()
         val playingLive = current != null && !vodPlaying
         panel.setBackgroundColor(if (playingLive) 0xEE0B0D12.toInt() else 0xFF0B0D12.toInt())
         findViewById<View>(R.id.btnClose).visibility = if (current != null) View.VISIBLE else View.GONE
@@ -1008,6 +1244,11 @@ class MainActivity : AppCompatActivity() {
         if (code == KeyEvent.KEYCODE_CAPTIONS || code == KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK) {
             if (down) showTrackMenu()
             return true
+        }
+
+        if (detailVisible()) {
+            if (code == KeyEvent.KEYCODE_MENU) return true
+            return super.dispatchKeyEvent(event)
         }
 
         if (panelVisible) {
@@ -1093,10 +1334,12 @@ class MainActivity : AppCompatActivity() {
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         when {
+            detailVisible() -> hideDetail()
             panelVisible -> closePanel()
             barVisible() -> hideBar()
             vodPlaying -> {
                 // Atrás durante una película o serie: para y vuelve al menú.
+                saveProgressNow()
                 player?.stop()
                 current = null
                 vodPlaying = false

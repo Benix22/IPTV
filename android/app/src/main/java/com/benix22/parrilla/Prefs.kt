@@ -18,6 +18,17 @@ fun parseFavs(raw: String): MutableSet<String> {
     return out
 }
 
+/** Posición guardada de una película o episodio. */
+class Progress(
+    val url: String,
+    val name: String,
+    val logo: String,
+    val section: String,
+    val pos: Long,
+    val dur: Long,
+    val ts: Long
+)
+
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("parrilla", Context.MODE_PRIVATE)
 
@@ -61,6 +72,47 @@ class Prefs(context: Context) {
     var lastGroup: String
         get() = str("lastGroup")
         set(v) = put("lastGroup", v)
+
+    fun loadProgress(): List<Progress> {
+        val out = ArrayList<Progress>()
+        try {
+            val a = JSONArray(str("progress", "[]"))
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                out.add(
+                    Progress(
+                        o.getString("u"), o.optString("n"), o.optString("l"), o.optString("s"),
+                        o.optLong("p"), o.optLong("d"), o.optLong("t")
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            // datos no válidos: se empieza de cero
+        }
+        return out
+    }
+
+    private fun storeProgress(list: List<Progress>) {
+        val a = JSONArray()
+        for (p in list.sortedByDescending { it.ts }.take(60)) {
+            a.put(
+                org.json.JSONObject().put("u", p.url).put("n", p.name).put("l", p.logo)
+                    .put("s", p.section).put("p", p.pos).put("d", p.dur).put("t", p.ts)
+            )
+        }
+        put("progress", a.toString())
+    }
+
+    fun progressFor(url: String): Progress? = loadProgress().firstOrNull { it.url == url }
+
+    fun saveProgress(p: Progress) {
+        storeProgress(loadProgress().filter { it.url != p.url } + p)
+    }
+
+    fun removeProgress(url: String) {
+        val cur = loadProgress()
+        if (cur.any { it.url == url }) storeProgress(cur.filter { it.url != url })
+    }
 
     fun loadFavs(): MutableSet<String> = parseFavs(str("favs"))
 

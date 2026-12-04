@@ -17,6 +17,19 @@ class HttpStatusException(val code: Int) : IOException("El servidor respondió H
 
 class Loaded(val text: String, val favs: Set<String>?)
 
+class EpgItem(val title: String, val desc: String, val start: Long, val end: Long)
+
+class VodInfo(
+    val title: String,
+    val plot: String,
+    val year: String,
+    val rating: String,
+    val duration: String,
+    val genre: String,
+    val cast: String,
+    val cover: String
+)
+
 object Net {
     /**
      * Abre la conexión y devuelve la respuesta lista para leer (HTTP 200).
@@ -413,6 +426,64 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
     }
 
     // ------------------------------------------------------------------ favoritos
+
+    /** Guía de un canal en directo (Xtream, get_short_epg). Bloqueante. */
+    fun shortEpg(streamUrl: String, limit: Int = 3): List<EpgItem> {
+        if (!xtreamMode() || !streamUrl.contains("/live/")) return emptyList()
+        val id = streamUrl.substringAfterLast('/').substringBeforeLast('.')
+        if (id.isEmpty() || !id.all { it.isDigit() }) return emptyList()
+        val x = xt()
+        val text = Net.get(x.api + "&action=get_short_epg&stream_id=$id&limit=$limit", prefs.userAgent)
+        val arr = JSONObject(text).optJSONArray("epg_listings") ?: return emptyList()
+        val out = ArrayList<EpgItem>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val start = o.optString("start_timestamp").toLongOrNull() ?: continue
+            val end = o.optString("stop_timestamp").toLongOrNull() ?: continue
+            out.add(EpgItem(b64(o.optString("title")), b64(o.optString("description")), start, end))
+        }
+        return out
+    }
+
+    private fun b64(s: String): String {
+        if (s.isEmpty()) return ""
+        return try {
+            String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8).trim()
+        } catch (e: Exception) {
+            s
+        }
+    }
+
+    /** Ficha de una película (get_vod_info) o de una serie (get_series_info). Bloqueante. */
+    fun loadInfo(url: String): VodInfo {
+        if (!xtreamMode()) throw IOException("Sin acceso Xtream")
+        val x = xt()
+        val isSeries = url.startsWith("series://")
+        val id = if (isSeries) url.removePrefix("series://")
+        else url.substringAfterLast('/').substringBeforeLast('.')
+        val action = if (isSeries) "get_series_info&series_id=" else "get_vod_info&vod_id="
+        val root = JSONObject(Net.get(x.api + "&action=" + action + Uri.encode(id), prefs.userAgent))
+        val info = root.optJSONObject("info") ?: JSONObject()
+        fun s(vararg keys: String): String {
+            for (k in keys) {
+                val v = info.optString(k, "").trim()
+                if (v.isNotEmpty() && v != "null" && v != "0") return v
+            }
+            return ""
+        }
+        var dur = s("duration", "episode_run_time")
+        if (dur.isNotEmpty() && dur.all { it.isDigit() }) dur += " min"
+        return VodInfo(
+            s("name", "title"),
+            s("plot", "description"),
+            s("releasedate", "releaseDate", "release_date", "year").take(4),
+            s("rating", "rating_5based"),
+            dur,
+            s("genre"),
+            s("cast", "actors"),
+            s("movie_image", "cover", "cover_big")
+        )
+    }
 
     /** Envía los favoritos al servidor Parrilla, si hay uno configurado. Bloqueante. */
     fun pushFavs(favs: Set<String>) {
