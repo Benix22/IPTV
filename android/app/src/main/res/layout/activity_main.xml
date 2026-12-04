@@ -85,14 +85,12 @@
             android:paddingTop="12dp"
             android:paddingBottom="12dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:layout_marginBottom="10dp"
-                android:text="P"
-                android:textColor="@color/accent"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:contentDescription="IPTV Me"
+                android:src="@drawable/ic_launcher" />
 
             <LinearLayout
                 android:id="@+id/sectionRow"
