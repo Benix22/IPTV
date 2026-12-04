@@ -73,6 +73,21 @@ class Prefs(context: Context) {
         get() = str("lastGroup")
         set(v) = put("lastGroup", v)
 
+    var prefAudio: String
+        get() = str("prefAudio")
+        set(v) = put("prefAudio", v)
+
+    /** "" = sin preferencia, "off" = sin subtítulos, o el idioma elegido. */
+    var prefSubs: String
+        get() = str("prefSubs")
+        set(v) = put("prefSubs", v)
+
+    var resizeMode: Int
+        get() = sp.getInt("resizeMode", 0)
+        set(v) {
+            sp.edit().putInt("resizeMode", v).apply()
+        }
+
     fun loadProgress(): List<Progress> {
         val out = ArrayList<Progress>()
         try {

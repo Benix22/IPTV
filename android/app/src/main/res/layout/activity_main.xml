@@ -376,6 +376,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/barRowA"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -395,6 +396,55 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="Subtítulos" />
+
+            <Button
+                android:id="@+id/barFormat"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Formato" />
+
+            <Button
+                android:id="@+id/barSpeed"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="1x"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/barLast"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⇄ Anterior"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/barSleep"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Dormir" />
+
+            <Button
+                android:id="@+id/barPip"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Ventana"
+                android:visibility="gone" />
 
             <Button
                 android:id="@+id/barList"

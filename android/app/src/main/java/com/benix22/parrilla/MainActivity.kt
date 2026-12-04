@@ -1,6 +1,13 @@
 package com.benix22.parrilla
 
+import android.app.PictureInPictureParams
+import android.app.UiModeManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
+import androidx.media3.ui.AspectRatioFrameLayout
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -207,6 +214,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
         findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
+        findViewById<View>(R.id.barFormat).setOnClickListener { cycleFormat(); keepBar() }
+        findViewById<View>(R.id.barSpeed).setOnClickListener { cycleSpeed(); keepBar() }
+        findViewById<View>(R.id.barLast).setOnClickListener { hideBar(); goPrevious() }
+        findViewById<View>(R.id.barSleep).setOnClickListener { hideBar(); showSleepMenu() }
+        findViewById<View>(R.id.barPip).setOnClickListener { enterPip() }
+        playerView.resizeMode = resizeModes[prefs.resizeMode.coerceIn(0, resizeModes.size - 1)]
         seekBar = findViewById(R.id.seekBar)
         seekPos = findViewById(R.id.seekPos)
         seekDur = findViewById(R.id.seekDur)
@@ -277,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         searchIo.shutdownNow()
         preloadIo.shutdownNow()
         epgIo.shutdownNow()
+        ui.removeCallbacks(sleepTask)
     }
 
     // ---------------------------------------------------------------- reproductor
@@ -321,19 +335,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun play(ch: Channel, startMs: Long = 0L) {
+        val old = current
+        if (old != null && !vodPlaying && section == Section.LIVE && old.url != ch.url) prevLive = old
         current = ch
         vodPlaying = section != Section.LIVE
         playSection = section
         retries = 0
         if (!vodPlaying) prefs.lastUrl = ch.url
-        showOsd(ch.name)
+        showOsd(if (!vodPlaying) channelNumber(ch).toString() + "  " + ch.name else ch.name)
         ui.removeCallbacks(progressTick)
         if (vodPlaying) ui.postDelayed(progressTick, 10000)
         else epgFor(ch.url) { t ->
-            if (t.isNotEmpty() && current?.url == ch.url) showOsd(ch.name + "\n" + t)
+            if (t.isNotEmpty() && current?.url == ch.url) {
+                showOsd(channelNumber(ch).toString() + "  " + ch.name + "\n" + t)
+            }
         }
         val p = player ?: return
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
+        val tb = p.trackSelectionParameters.buildUpon().clearOverrides()
+        if (prefs.prefAudio.isNotBlank()) tb.setPreferredAudioLanguage(prefs.prefAudio)
+        when (val s = prefs.prefSubs) {
+            "" -> {}
+            "off" -> tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            else -> {
+                tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                tb.setPreferredTextLanguage(s)
+            }
+        }
+        p.trackSelectionParameters = tb.build()
+        speedIdx = 1
+        p.setPlaybackSpeed(1f)
         p.setMediaItem(MediaItem.fromUri(ch.url), if (startMs > 0) startMs else C.TIME_UNSET)
         p.prepare()
         p.playWhenReady = true
@@ -453,10 +483,151 @@ class MainActivity : AppCompatActivity() {
                     b.setOverrideForType(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
                 }
                 p.trackSelectionParameters = b.build()
+                val lang = pick?.first?.getTrackFormat(pick.second)?.language
+                val known = !lang.isNullOrBlank() && lang != "und"
+                if (isText) prefs.prefSubs = if (pick == null) "off" else if (known) lang!! else ""
+                else if (known) prefs.prefAudio = lang!!
                 showOsd(names[which])
                 d.dismiss()
             }
             .show()
+    }
+
+    // ---------------------------------------------------------------- extras de reproducción
+
+    private var prevLive: Channel? = null
+    private var numberBuf = ""
+    private val numberTask = Runnable { applyNumber() }
+    private var sleepAt = 0L
+    private val sleepTask = Runnable { sleepNow() }
+    private val speeds = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+    private var speedIdx = 1
+    private val resizeModes = intArrayOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+        AspectRatioFrameLayout.RESIZE_MODE_FILL
+    )
+    private val resizeNames = arrayOf("Ajustar", "Ampliar", "Estirar")
+
+    private fun channelNumber(ch: Channel): Int = liveList.indexOfFirst { it.url == ch.url } + 1
+
+    private fun goPrevious() {
+        val ch = prevLive
+        if (ch == null || vodPlaying) {
+            showOsd("No hay canal anterior")
+            return
+        }
+        play(ch)
+    }
+
+    private fun typeDigit(d: Int) {
+        if (numberBuf.length >= 4) numberBuf = ""
+        numberBuf += d
+        showOsd("Canal " + numberBuf + "_")
+        ui.removeCallbacks(numberTask)
+        ui.postDelayed(numberTask, 1800)
+    }
+
+    private fun applyNumber() {
+        val n = numberBuf.toIntOrNull()
+        numberBuf = ""
+        if (n == null) return
+        val ch = liveList.getOrNull(n - 1)
+        if (ch == null) showOsd("No existe el canal $n") else play(ch)
+    }
+
+    private fun cycleFormat() {
+        val i = (prefs.resizeMode + 1) % resizeModes.size
+        prefs.resizeMode = i
+        playerView.resizeMode = resizeModes[i]
+        showOsd("Formato: " + resizeNames[i])
+    }
+
+    private fun cycleSpeed() {
+        speedIdx = (speedIdx + 1) % speeds.size
+        player?.setPlaybackSpeed(speeds[speedIdx])
+        updateSpeedLabel()
+        showOsd("Velocidad " + speedText())
+    }
+
+    private fun speedText(): String = speeds[speedIdx].toString().removeSuffix(".0") + "x"
+
+    private fun updateSpeedLabel() {
+        findViewById<Button>(R.id.barSpeed).text = speedText()
+    }
+
+    private fun showSleepMenu() {
+        val opts = arrayOf("Desactivado", "15 minutos", "30 minutos", "45 minutos", "60 minutos", "90 minutos")
+        val mins = intArrayOf(0, 15, 30, 45, 60, 90)
+        AlertDialog.Builder(this)
+            .setTitle(if (sleepAt > 0) "Temporizador (quedan " + sleepLeft() + ")" else "Temporizador para dormir")
+            .setItems(opts) { _, which ->
+                ui.removeCallbacks(sleepTask)
+                if (mins[which] == 0) {
+                    sleepAt = 0L
+                    showOsd("Temporizador desactivado")
+                } else {
+                    sleepAt = System.currentTimeMillis() + mins[which] * 60000L
+                    ui.postDelayed(sleepTask, mins[which] * 60000L)
+                    showOsd("Se parará en " + opts[which])
+                }
+                updateSleepLabel()
+            }
+            .show()
+    }
+
+    private fun sleepLeft(): String {
+        val m = ((sleepAt - System.currentTimeMillis()) / 60000L).coerceAtLeast(0) + 1
+        return "$m min"
+    }
+
+    private fun updateSleepLabel() {
+        findViewById<Button>(R.id.barSleep).text = if (sleepAt > 0) "Dormir · " + sleepLeft() else "Dormir"
+    }
+
+    private fun sleepNow() {
+        sleepAt = 0L
+        saveProgressNow()
+        player?.stop()
+        current = null
+        vodPlaying = false
+        hideStatus()
+        hideBar()
+        openPanel()
+        showOsd("⏲ Temporizador: reproducción detenida")
+    }
+
+    private fun isTv(): Boolean =
+        (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+
+    private fun pipSupported(): Boolean =
+        Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun enterPip() {
+        if (!pipSupported() || current == null) return
+        hideBar()
+        closePanel()
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            }
+        } catch (e: Exception) {
+            showOsd("No se pudo abrir la ventana flotante")
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (current != null && !isTv()) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            hideBar()
+            closePanel()
+            osd.visibility = View.GONE
+        }
     }
 
     // ---------------------------------------------------------------- guía, progreso y fichas
@@ -713,6 +884,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.barNext).visibility =
             if (i >= 0 && i + 1 < shown.size) View.VISIBLE else View.GONE
         playBar.visibility = View.VISIBLE
+        findViewById<View>(R.id.barSpeed).visibility = if (vod) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.barLast).visibility = if (!vod && prevLive != null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.barPip).visibility = if (pipSupported()) View.VISIBLE else View.GONE
+        updateSpeedLabel()
+        updateSleepLabel()
         val be = findViewById<TextView>(R.id.barEpg)
         be.visibility = View.GONE
         if (!vod) current?.let { c ->
@@ -1260,11 +1436,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (barVisible()) {
-            if (code == KeyEvent.KEYCODE_MENU || (code == KeyEvent.KEYCODE_DPAD_UP && !vodPlaying)) {
-                if (down) { hideBar(); if (code == KeyEvent.KEYCODE_MENU) openPanel() }
+            if (code == KeyEvent.KEYCODE_MENU) {
+                if (down) { hideBar(); openPanel() }
                 return true
             }
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN && !vodPlaying) return true
+            if (code == KeyEvent.KEYCODE_DPAD_UP && !vodPlaying &&
+                currentFocus?.parent === findViewById<View>(R.id.barRowA)
+            ) {
+                if (down) hideBar()
+                return true
+            }
             ui.removeCallbacks(autoHideBar)
             ui.postDelayed(autoHideBar, 7000)
             return super.dispatchKeyEvent(event)
@@ -1303,6 +1484,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             return super.dispatchKeyEvent(event)
+        }
+
+        if (code == KeyEvent.KEYCODE_LAST_CHANNEL) {
+            if (down) goPrevious()
+            return true
+        }
+        if (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 || code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
+            if (down && current != null && section == Section.LIVE) {
+                typeDigit(if (code >= KeyEvent.KEYCODE_NUMPAD_0) code - KeyEvent.KEYCODE_NUMPAD_0 else code - KeyEvent.KEYCODE_0)
+            }
+            return true
         }
 
         when (code) {
