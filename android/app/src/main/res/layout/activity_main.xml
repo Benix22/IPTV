@@ -125,12 +125,6 @@
                 android:layout_weight="1" />
 
             <ImageButton
-                android:id="@+id/btnTracks"
-                style="@style/RailBtn"
-                android:contentDescription="Audio y subtítulos"
-                android:src="@drawable/ic_cc" />
-
-            <ImageButton
                 android:id="@+id/btnSettings"
                 style="@style/RailBtn"
                 android:contentDescription="Ajustes"

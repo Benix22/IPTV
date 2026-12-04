@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         railLabel = findViewById(R.id.railLabel)
         for (id in intArrayOf(
             R.id.btnLive, R.id.btnMovies, R.id.btnSeries,
-            R.id.btnTracks, R.id.btnSettings
+            R.id.btnSettings
         )) {
             findViewById<View>(id).setOnFocusChangeListener { v, focused ->
                 if (focused) showRailLabel(v) else railLabel.visibility = View.GONE
@@ -189,7 +189,6 @@ class MainActivity : AppCompatActivity() {
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
         findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
-        findViewById<View>(R.id.btnTracks).setOnClickListener { showTrackMenu() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
         playBar = findViewById(R.id.playBar)
         splash = findViewById(R.id.splash)
