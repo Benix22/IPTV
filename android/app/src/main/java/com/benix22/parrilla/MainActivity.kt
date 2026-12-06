@@ -1207,6 +1207,24 @@ class MainActivity : AppCompatActivity() {
         btnMovies.isSelected = !favView && section == Section.MOVIES
         btnSeries.isSelected = !favView && section == Section.SERIES
         btnFavs.isSelected = favView
+        linkRail()
+    }
+
+    /** Arriba y abajo recorren solo los iconos del menú lateral, en orden. */
+    private fun linkRail() {
+        val items = ArrayList<View>()
+        if (repo.xtreamMode()) {
+            items.add(btnLive)
+            items.add(btnMovies)
+            items.add(btnSeries)
+        }
+        items.add(btnFavs)
+        items.add(findViewById(R.id.btnSettings))
+        for (i in items.indices) {
+            val v = items[i]
+            v.nextFocusUpId = items[maxOf(i - 1, 0)].id
+            v.nextFocusDownId = items[minOf(i + 1, items.size - 1)].id
+        }
     }
 
     private fun switchSection(sec: Section, force: Boolean = false) {
