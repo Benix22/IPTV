@@ -51,7 +51,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val ALL = "Todos"
-        const val FAV = "★ Favoritos"
         const val BACK = "◀ Series"
         const val CONT = "▶ Continuar viendo"
         const val SERIES_SCHEME = "series://"
@@ -97,8 +96,13 @@ class MainActivity : AppCompatActivity() {
 
     private var all: List<Channel> = emptyList()
     private var shown: List<Channel> = emptyList()
-    private var groups: List<String> = listOf(ALL, FAV)
+    private var groups: List<String> = listOf(ALL)
     private var groupIndex = 0
+    private var favView = false
+    private lateinit var home: View
+    private lateinit var focusLabel: TextView
+    private lateinit var btnFavs: View
+    private var homeShown = false
     private var favs: MutableSet<String> = LinkedHashSet()
 
     // Episodios de una serie abierta (se guarda la lista de series para volver)
@@ -134,6 +138,8 @@ class MainActivity : AppCompatActivity() {
                 clearSearch()
                 section = Section.LIVE
                 inEpisodes = false
+                favView = false
+                homeShown = true
                 updateSectionButtons()
                 refresh(false)
             }
@@ -159,9 +165,12 @@ class MainActivity : AppCompatActivity() {
         btnLive = findViewById(R.id.btnLive)
         btnMovies = findViewById(R.id.btnMovies)
         btnSeries = findViewById(R.id.btnSeries)
+        btnFavs = findViewById(R.id.btnFavs)
+        home = findViewById(R.id.home)
+        focusLabel = findViewById(R.id.focusLabel)
         railLabel = findViewById(R.id.railLabel)
         for (id in intArrayOf(
-            R.id.btnLive, R.id.btnMovies, R.id.btnSeries,
+            R.id.btnLive, R.id.btnMovies, R.id.btnSeries, R.id.btnFavs,
             R.id.btnSettings
         )) {
             findViewById<View>(id).setOnFocusChangeListener { v, focused ->
@@ -201,6 +210,10 @@ class MainActivity : AppCompatActivity() {
         btnLive.setOnClickListener { switchSection(Section.LIVE) }
         btnMovies.setOnClickListener { switchSection(Section.MOVIES) }
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
+        btnFavs.setOnClickListener { openFavs() }
+        findViewById<View>(R.id.btnHomeMenu).setOnClickListener { hideHome(); openPanel() }
+        groupAdapter.onFocusItem = { v, f -> if (f) showFocusLabel(v as TextView) else focusLabel.visibility = View.GONE }
+        channelAdapter.onFocusTitle = { tv, f -> if (f) showFocusLabel(tv) else focusLabel.visibility = View.GONE }
         findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
         findViewById<View>(R.id.btnOrganize).setOnClickListener { showOrganize() }
         findViewById<View>(R.id.btnSettings).setOnClickListener { openSetup() }
@@ -370,6 +383,12 @@ class MainActivity : AppCompatActivity() {
         if (vodPlaying) freeMemory()
         retries = 0
         if (!vodPlaying) prefs.lastUrl = ch.url
+        val inEpNow = vodPlaying && inEpisodes && all.any { it.url == ch.url }
+        prefs.addRecent(
+            playSection.key,
+            if (inEpNow) Recent(ch.url, "$seriesTitle · ${ch.name}", seriesLogo.ifBlank { ch.logo }, seriesTitle)
+            else Recent(ch.url, ch.name, ch.logo, "")
+        )
         showOsd(if (!vodPlaying) channelNumber(ch).toString() + "  " + ch.name else ch.name)
         ui.removeCallbacks(progressTick)
         if (vodPlaying) ui.postDelayed(progressTick, 10000)
@@ -381,14 +400,8 @@ class MainActivity : AppCompatActivity() {
         val p = player ?: return
         val tb = p.trackSelectionParameters.buildUpon().clearOverrides()
         if (prefs.prefAudio.isNotBlank()) tb.setPreferredAudioLanguage(prefs.prefAudio)
-        when (val s = prefs.prefSubs) {
-            "" -> {}
-            "off" -> tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            else -> {
-                tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                tb.setPreferredTextLanguage(s)
-            }
-        }
+        // Los subtítulos siempre empiezan desactivados; se activan desde el menú.
+        tb.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         p.trackSelectionParameters = tb.build()
         speedIdx = 1
         p.setPlaybackSpeed(1f)
@@ -513,8 +526,7 @@ class MainActivity : AppCompatActivity() {
                 p.trackSelectionParameters = b.build()
                 val lang = pick?.first?.getTrackFormat(pick.second)?.language
                 val known = !lang.isNullOrBlank() && lang != "und"
-                if (isText) prefs.prefSubs = if (pick == null) "off" else if (known) lang!! else ""
-                else if (known) prefs.prefAudio = lang!!
+                if (!isText && known) prefs.prefAudio = lang!!
                 showOsd(names[which])
                 d.dismiss()
             }
@@ -540,8 +552,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOrganize() {
-        if (inEpisodes) {
-            showOsd("No disponible dentro de una serie")
+        if (inEpisodes || favView) {
+            showOsd("No disponible aquí")
             return
         }
         if (all.isEmpty()) return
@@ -595,7 +607,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onGroupLong(pos: Int) {
         val g = groups.getOrNull(pos) ?: return
-        if (inEpisodes || g == ALL || g == FAV || g == CONT || g == BACK) {
+        if (favView || inEpisodes || g == ALL || g == CONT || g == BACK) {
             showOrganize()
             return
         }
@@ -1064,11 +1076,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun setChannels(list: List<Channel>, auto: Boolean) {
         hideSplash()
+        if (favView && !inEpisodes) {
+            all = list.filter { favs.contains(it.url) }
+            groups = favSections().map { it.label }
+            groupIndex = favSections().indexOf(section).coerceAtLeast(0)
+            applyFilter()
+            updateInfo()
+            hideStatus()
+            return
+        }
         all = list
         val hidden = prefs.hiddenGroups(section.key)
         val names = list.map { it.group }.distinct().filter { it !in hidden }
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
-        groups = (if (section == Section.LIVE) listOf(ALL, FAV) else listOf(ALL, FAV, CONT)) + names
+        groups = (if (section == Section.LIVE) listOf(ALL) else listOf(ALL, CONT)) + names
         val idx = if (section == Section.LIVE) groups.indexOf(prefs.lastGroup) else -1
         groupIndex = if (idx < 0) 0 else idx
         applyFilter()
@@ -1079,15 +1100,7 @@ class MainActivity : AppCompatActivity() {
             runSearch()
         }
 
-        if (auto && current == null) {
-            val last = prefs.lastUrl
-            val ch = list.firstOrNull { it.url == last }
-            if (ch != null) {
-                play(ch)
-            } else if (list.isNotEmpty()) {
-                openPanel()
-            }
-        }
+        if (auto && current == null && list.isNotEmpty()) showHome()
     }
 
     private var seriesTitle = ""
@@ -1102,8 +1115,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val g = groups.getOrElse(groupIndex) { ALL }
-        val head = if (inEpisodes) seriesTitle else section.label
-        val where = if (g == ALL || inEpisodes && g == BACK) "" else "  ·  $g"
+        val head = if (inEpisodes) seriesTitle else if (favView) "💫 Favoritos · " + section.label else section.label
+        val where = if (g == ALL || favView || inEpisodes && g == BACK) "" else "  ·  $g"
         info.text = head + where + "  ·  ${shown.size}"
     }
 
@@ -1121,13 +1134,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val g = groups.getOrElse(groupIndex) { ALL }
-        shown = when (g) {
-            ALL -> all
-            FAV -> all.filter { favs.contains(it.url) }
-            CONT -> contList()
+        val favList = favView && !inEpisodes
+        shown = when {
+            favList -> all
+            g == ALL -> all
+            g == CONT -> contList()
             else -> all.filter { it.group == g }
         }
-        if (g == ALL && !inEpisodes) {
+        if (g == ALL && !inEpisodes && !favView) {
             val hid = prefs.hiddenGroups(section.key)
             if (hid.isNotEmpty()) shown = shown.filter { it.group !in hid }
         }
@@ -1189,14 +1203,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSectionButtons() {
         sectionRow.visibility = if (repo.xtreamMode()) View.VISIBLE else View.GONE
-        btnLive.isSelected = section == Section.LIVE
-        btnMovies.isSelected = section == Section.MOVIES
-        btnSeries.isSelected = section == Section.SERIES
+        btnLive.isSelected = !favView && section == Section.LIVE
+        btnMovies.isSelected = !favView && section == Section.MOVIES
+        btnSeries.isSelected = !favView && section == Section.SERIES
+        btnFavs.isSelected = favView
     }
 
     private fun switchSection(sec: Section, force: Boolean = false) {
         clearSearch()
         inEpisodes = false
+        favView = false
         section = sec
         updateSectionButtons()
         val token = ++loadToken
@@ -1216,7 +1232,7 @@ class MainActivity : AppCompatActivity() {
 
         all = emptyList()
         shown = emptyList()
-        groups = listOf(ALL, FAV)
+        groups = listOf(ALL)
         groupIndex = 0
         refreshLists()
         info.text = ""
@@ -1298,8 +1314,53 @@ class MainActivity : AppCompatActivity() {
         updateInfo()
     }
 
+    private fun favSections(): List<Section> =
+        if (repo.xtreamMode()) listOf(Section.LIVE, Section.MOVIES, Section.SERIES) else listOf(Section.LIVE)
+
+    private fun openFavs() {
+        clearSearch()
+        inEpisodes = false
+        favView = true
+        showFavCategory(if (section in favSections()) section else Section.LIVE)
+    }
+
+    private fun showFavCategory(sec: Section) {
+        section = sec
+        updateSectionButtons()
+        val token = ++loadToken
+        val base = if (sec == Section.LIVE) liveList else lists[sec]
+        if (base != null) {
+            setChannels(base, false)
+            focusChannel(0)
+            return
+        }
+        setChannels(emptyList(), false)
+        showStatus("Cargando ${sec.noun}…")
+        io.execute {
+            try {
+                val list = repo.loadVodSection(sec, false)
+                ui.post {
+                    if (token != loadToken || !favView) return@post
+                    lists[sec] = list
+                    setChannels(list, false)
+                    focusChannel(0)
+                }
+            } catch (e: Exception) {
+                ui.post {
+                    if (token != loadToken) return@post
+                    showStatus("No se pudieron cargar las ${sec.noun}")
+                    ui.postDelayed({ hideStatus() }, 4000)
+                }
+            }
+        }
+    }
+
     private fun onGroupClick(pos: Int) {
         clearSearch()
+        if (favView && !inEpisodes) {
+            favSections().getOrNull(pos)?.let { showFavCategory(it) }
+            return
+        }
         if (inEpisodes && pos == 0) {
             leaveEpisodes()
             focusChannel(0)
@@ -1335,7 +1396,8 @@ class MainActivity : AppCompatActivity() {
     private fun toggleFav(pos: Int) {
         val ch = shown.getOrNull(pos) ?: return
         toggleFavUrl(ch.url)
-        if (groups.getOrElse(groupIndex) { ALL } == FAV) {
+        if (favView && !inEpisodes) {
+            all = all.filter { favs.contains(it.url) }
             applyFilter()
             focusChannel(pos.coerceAtMost(shown.size - 1))
         } else {
@@ -1411,7 +1473,7 @@ class MainActivity : AppCompatActivity() {
         if (!searching()) return
         val q = norm(query)
         val base = all
-        val hid = prefs.hiddenGroups(section.key).toSet()
+        val hid = if (favView) emptySet() else prefs.hiddenGroups(section.key).toSet()
         val token = ++searchToken
         searchIo.execute {
             var names = normNames
@@ -1468,6 +1530,119 @@ class MainActivity : AppCompatActivity() {
         railLabel.translationY = (a[1] - b[1] + (v.height - railLabel.measuredHeight) / 2).toFloat()
     }
 
+    // ---------------------------------------------------------------- inicio y etiqueta de foco
+
+    private fun homeVisible() = home.visibility == View.VISIBLE
+
+    private fun hideHome() {
+        home.visibility = View.GONE
+    }
+
+    private fun showHome() {
+        if (homeShown) return
+        homeShown = true
+        hideSplash()
+        home.visibility = View.VISIBLE
+        if (!fillHome()) {
+            hideHome()
+            openPanel()
+        }
+    }
+
+    /** Rellena las tres columnas con lo último visto. Devuelve false si no hay nada. */
+    private fun fillHome(): Boolean {
+        val cols = listOf(
+            Triple(R.id.homeLive, Section.LIVE, R.id.homeColLive),
+            Triple(R.id.homeMovies, Section.MOVIES, R.id.homeColMovies),
+            Triple(R.id.homeSeries, Section.SERIES, R.id.homeColSeries)
+        )
+        var any = false
+        var first: View? = null
+        for ((boxId, sec, colId) in cols) {
+            val col = findViewById<View>(colId)
+            col.visibility = if (sec != Section.LIVE && !repo.xtreamMode()) View.GONE else View.VISIBLE
+            val box = findViewById<android.widget.LinearLayout>(boxId)
+            box.removeAllViews()
+            val items = prefs.recents(sec.key).take(4)
+            if (items.isEmpty()) {
+                val t = TextView(this)
+                t.text = "Aún no has visto nada"
+                t.setTextColor(0xFF8A90A2.toInt())
+                t.textSize = 13f
+                box.addView(t)
+                continue
+            }
+            any = true
+            for (r in items) {
+                val v = layoutInflater.inflate(R.layout.item_home, box, false)
+                v.findViewById<TextView>(R.id.hName).text = r.name
+                val img = v.findViewById<ImageView>(R.id.hImg)
+                img.scaleType = if (sec == Section.LIVE) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                if (r.logo.startsWith("http")) img.load(r.logo) { crossfade(150) }
+                v.setOnClickListener { openFromHome(sec, Channel(r.name, "", r.logo, r.url)) }
+                box.addView(v)
+                if (first == null) first = v
+            }
+        }
+        if (!any) return false
+        (first ?: findViewById<View>(R.id.btnHomeMenu)).requestFocus()
+        return true
+    }
+
+    private fun openFromHome(sec: Section, ch: Channel) {
+        hideHome()
+        section = sec
+        inEpisodes = false
+        favView = false
+        updateSectionButtons()
+        if (sec == Section.LIVE) {
+            setChannels(liveList, false)
+            play(ch)
+            return
+        }
+        val start = resumePos(ch.url)
+        play(ch, start)
+        if (start > 0) showOsd("Reanudando en " + fmt(start))
+        // Deja cargada la lista de esa sección por si se abre el menú.
+        val cached = lists[sec]
+        if (cached != null) {
+            setChannels(cached, false)
+        } else {
+            io.execute {
+                try {
+                    val l = repo.loadVodSection(sec, false)
+                    ui.post {
+                        lists[sec] = l
+                        if (section == sec && !inEpisodes && !favView) setChannels(l, false)
+                    }
+                } catch (e: Exception) {
+                    // sin red: se cargará al abrir la pestaña
+                }
+            }
+        }
+    }
+
+    /** Muestra el nombre completo del elemento enfocado, aunque salga de su columna. */
+    private fun showFocusLabel(tv: TextView) {
+        val lay = tv.layout
+        val cut = lay != null && lay.lineCount > 0 && lay.getEllipsisCount(lay.lineCount - 1) > 0
+        if (!cut) {
+            focusLabel.visibility = View.GONE
+            return
+        }
+        focusLabel.text = tv.text
+        focusLabel.visibility = View.VISIBLE
+        focusLabel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val a = IntArray(2)
+        val b = IntArray(2)
+        tv.getLocationInWindow(a)
+        findViewById<View>(R.id.root).getLocationInWindow(b)
+        val rootW = findViewById<View>(R.id.root).width
+        val x = (a[0] - b[0]).coerceAtMost(rootW - focusLabel.measuredWidth - 8).coerceAtLeast(0)
+        focusLabel.translationX = x.toFloat()
+        focusLabel.translationY = (a[1] - b[1]).toFloat()
+    }
+
     private fun openSetup() {
         hideSplash()
         closePanel()
@@ -1476,6 +1651,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openPanel() {
         hideSplash()
+        hideHome()
         hideBar()
         saveProgressNow()
         if (!searching() && groups.getOrElse(groupIndex) { ALL } == CONT) applyFilter()
@@ -1497,6 +1673,7 @@ class MainActivity : AppCompatActivity() {
     private fun closePanel() {
         hideKeyboard()
         railLabel.visibility = View.GONE
+        focusLabel.visibility = View.GONE
         panel.visibility = View.GONE
         panelVisible = false
     }
@@ -1553,6 +1730,14 @@ class MainActivity : AppCompatActivity() {
 
         if (detailVisible()) {
             if (code == KeyEvent.KEYCODE_MENU) return true
+            return super.dispatchKeyEvent(event)
+        }
+
+        if (homeVisible()) {
+            if (code == KeyEvent.KEYCODE_MENU) {
+                if (down) { hideHome(); openPanel() }
+                return true
+            }
             return super.dispatchKeyEvent(event)
         }
 
@@ -1656,6 +1841,11 @@ class MainActivity : AppCompatActivity() {
     override fun onBackPressed() {
         when {
             detailVisible() -> hideDetail()
+            panelVisible && current == null && Section.values().any { prefs.recents(it.key).isNotEmpty() } -> {
+                closePanel()
+                homeShown = false
+                showHome()
+            }
             panelVisible -> closePanel()
             barVisible() -> hideBar()
             vodPlaying -> {

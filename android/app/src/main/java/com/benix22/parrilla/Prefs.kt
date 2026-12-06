@@ -29,6 +29,9 @@ class Progress(
     val ts: Long
 )
 
+/** Elemento visto hace poco (canal, película o serie). grp evita repetir una serie por episodio. */
+class Recent(val url: String, val name: String, val logo: String, val grp: String)
+
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("parrilla", Context.MODE_PRIVATE)
 
@@ -139,6 +142,30 @@ class Prefs(context: Context) {
     fun removeProgress(url: String) {
         val cur = loadProgress()
         if (cur.any { it.url == url }) storeProgress(cur.filter { it.url != url })
+    }
+
+    fun recents(key: String): List<Recent> {
+        val out = ArrayList<Recent>()
+        try {
+            val a = JSONArray(str("recent_$key", "[]"))
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                out.add(Recent(o.getString("u"), o.optString("n"), o.optString("l"), o.optString("g")))
+            }
+        } catch (e: Exception) {
+            // datos no válidos: se empieza de cero
+        }
+        return out
+    }
+
+    fun addRecent(key: String, r: Recent) {
+        val g = r.grp.ifEmpty { r.url }
+        val list = listOf(r) + recents(key).filter { it.grp.ifEmpty { it.url } != g }
+        val a = JSONArray()
+        for (x in list.take(12)) {
+            a.put(org.json.JSONObject().put("u", x.url).put("n", x.name).put("l", x.logo).put("g", x.grp))
+        }
+        put("recent_$key", a.toString())
     }
 
     fun loadFavs(): MutableSet<String> = parseFavs(str("favs"))

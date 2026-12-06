@@ -30,6 +30,7 @@ class CardAdapter(
     var logo: (Int) -> String = { "" }
     var fav: (Int) -> Boolean = { false }
     var onFocus: (Int) -> Unit = {}
+    var onFocusTitle: (TextView, Boolean) -> Unit = { _, _ -> }
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val frame: FrameLayout = v.findViewById(R.id.frame)
@@ -88,6 +89,7 @@ class CardAdapter(
         }
 
         h.itemView.setOnFocusChangeListener { _, focused ->
+            onFocusTitle(h.title, focused)
             if (focused) {
                 val p = h.bindingAdapterPosition
                 if (p != RecyclerView.NO_POSITION) onFocus(p)

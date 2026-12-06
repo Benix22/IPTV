@@ -1,6 +1,7 @@
 package com.benix22.parrilla
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -14,6 +15,7 @@ class RowAdapter(
     var size: Int = 0
     var selected: Int = -1
     var label: (Int) -> String = { "" }
+    var onFocusItem: (View, Boolean) -> Unit = { _, _ -> }
 
     class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
 
@@ -28,6 +30,7 @@ class RowAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         holder.tv.text = label(position)
         holder.tv.isSelected = position == selected
+        holder.tv.setOnFocusChangeListener { v, f -> onFocusItem(v, f) }
         holder.tv.setOnClickListener {
             val p = holder.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(p)
