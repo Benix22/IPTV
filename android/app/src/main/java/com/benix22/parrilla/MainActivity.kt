@@ -38,6 +38,7 @@ import java.util.Locale
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -304,7 +305,16 @@ class MainActivity : AppCompatActivity() {
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
         val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http))
-        val p = ExoPlayer.Builder(this).setMediaSourceFactory(sources).build()
+        // Buffer acotado: el valor por defecto reserva más de 100 MB en 4K y el Fire Stick se queda sin memoria.
+        val load = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15000, 30000, 2500, 5000)
+            .setTargetBufferBytes(40 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        val p = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(sources)
+            .setLoadControl(load)
+            .build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
@@ -329,6 +339,22 @@ class MainActivity : AppCompatActivity() {
         player = p
     }
 
+    /** Suelta las listas de las otras secciones y la caché de búsqueda; se vuelven a leer del archivo si hacen falta. */
+    private fun freeMemory() {
+        val keep = section
+        lists.keys.filter { it != keep }.forEach { lists.remove(it) }
+        normNames = emptyList()
+        normFor = null
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            freeMemory()
+            coil.Coil.imageLoader(this).memoryCache?.clear()
+        }
+    }
+
     private fun releasePlayer() {
         playerView.player = null
         player?.release()
@@ -341,6 +367,7 @@ class MainActivity : AppCompatActivity() {
         current = ch
         vodPlaying = section != Section.LIVE
         playSection = section
+        if (vodPlaying) freeMemory()
         retries = 0
         if (!vodPlaying) prefs.lastUrl = ch.url
         showOsd(if (!vodPlaying) channelNumber(ch).toString() + "  " + ch.name else ch.name)
@@ -1051,7 +1078,6 @@ class MainActivity : AppCompatActivity() {
             hits = null
             runSearch()
         }
-        if (section == Section.LIVE && list.isNotEmpty()) startPreload()
 
         if (auto && current == null) {
             val last = prefs.lastUrl
