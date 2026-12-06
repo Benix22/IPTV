@@ -11,8 +11,8 @@ android {
         applicationId = "com.slrsoluciones.iptvme"
         minSdk = 22
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.14.2-phone"
+        versionCode = 32
+        versionName = "1.14.3-phone"
     }
 
     // Clave fija para que las actualizaciones se instalen encima de la versión anterior.

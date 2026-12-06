@@ -132,6 +132,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
                 // Puede haber cambiado la cuenta: se descartan películas y series guardadas.
+                repo.adoptXtreamFromList()
                 repo.clearVodCache()
                 lists.clear()
                 preloadStarted = false
@@ -151,6 +152,7 @@ class MainActivity : AppCompatActivity() {
 
         prefs = Prefs(this)
         repo = PlaylistRepo(this, prefs)
+        repo.adoptXtreamFromList()
         favs = prefs.loadFavs()
 
         playerView = findViewById(R.id.player)
