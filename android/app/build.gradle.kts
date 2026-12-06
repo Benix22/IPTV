@@ -12,7 +12,7 @@ android {
         minSdk = 22
         targetSdk = 34
         versionCode = 31
-        versionName = "1.14.2"
+        versionName = "1.14.2-phone"
     }
 
     // Clave fija para que las actualizaciones se instalen encima de la versión anterior.

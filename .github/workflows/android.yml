@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [android-tv, main]
+    branches: [android-phone]
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
@@ -35,24 +35,24 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Nombrar el APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk parrilla-tv.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk parrilla-phone.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: parrilla-tv-apk
-          path: parrilla-tv.apk
+          path: parrilla-phone.apk
 
-      - name: Publicar release fija (tv-latest)
+      - name: Publicar release fija (phone-preview)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view tv-latest >/dev/null 2>&1; then
-            gh release upload tv-latest parrilla-tv.apk --clobber
-            gh release edit tv-latest --target "$GITHUB_SHA" --latest \
-              --notes "APK para Fire Stick y Android TV, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
+          if gh release view phone-preview >/dev/null 2>&1; then
+            gh release upload phone-preview parrilla-phone.apk --clobber
+            gh release edit phone-preview --target "$GITHUB_SHA" --latest=false \
+              --notes "APK de prueba para móvil, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
           else
-            gh release create tv-latest parrilla-tv.apk \
-              --target "$GITHUB_SHA" --latest \
-              --title "Parrilla TV (última versión)" \
-              --notes "APK para Fire Stick y Android TV, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
+            gh release create phone-preview parrilla-phone.apk \
+              --target "$GITHUB_SHA" --latest=false \
+              --title "IPTV Me · prueba para móvil" \
+              --notes "APK de prueba para móvil, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
           fi

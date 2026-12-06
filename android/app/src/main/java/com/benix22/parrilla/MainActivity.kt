@@ -202,6 +202,16 @@ class MainActivity : AppCompatActivity() {
         channelAdapter.logo = { i -> shown[i].logo }
         channelAdapter.fav = { i -> favs.contains(shown[i].url) }
 
+        val isTv = (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+            Configuration.UI_MODE_TYPE_TELEVISION
+        if (!isTv) {
+            // Móvil o tableta: categorías más anchas y ayuda para el control táctil.
+            val lp = groupList.layoutParams
+            lp.width = (220 * resources.displayMetrics.density).toInt()
+            groupList.layoutParams = lp
+            findViewById<TextView>(R.id.hint).text =
+                "Toca para elegir   ·   Mantén pulsado: favorito   ·   Atrás: cerrar"
+        }
         groupList.layoutManager = LinearLayoutManager(this)
         groupList.adapter = groupAdapter
         channelList.layoutManager = GridLayoutManager(this, 4)
@@ -282,6 +292,19 @@ class MainActivity : AppCompatActivity() {
                 refresh(false)
             }
         }
+    }
+
+    /** Pantalla completa: oculta la barra de navegación y la de estado (reaparecen al deslizar desde el borde). */
+    private fun hideSystemBars() {
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     override fun onStart() {
