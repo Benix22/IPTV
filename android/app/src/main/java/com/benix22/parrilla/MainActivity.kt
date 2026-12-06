@@ -1673,6 +1673,7 @@ class MainActivity : AppCompatActivity() {
         hideBar()
         saveProgressNow()
         if (!searching() && groups.getOrElse(groupIndex) { ALL } == CONT) applyFilter()
+        syncGroupToCurrent()
         val playingLive = current != null && !vodPlaying
         panel.setBackgroundColor(if (playingLive) 0xEE0B0D12.toInt() else 0xFF0B0D12.toInt())
         findViewById<View>(R.id.btnClose).visibility = if (current != null) View.VISIBLE else View.GONE
@@ -1686,6 +1687,19 @@ class MainActivity : AppCompatActivity() {
         } else {
             focusChannel(if (idx < 0) 0 else idx)
         }
+    }
+
+    /** Si el grupo abierto no contiene lo que se está reproduciendo, vuelve al grupo de ese canal. */
+    private fun syncGroupToCurrent() {
+        val c = current ?: return
+        if (searching() || inEpisodes || favView || playSection != section) return
+        if (shown.any { it.url == c.url }) return
+        val target = all.firstOrNull { it.url == c.url }?.group ?: return
+        val i = groups.indexOf(target)
+        if (i < 0) return
+        groupIndex = i
+        if (section == Section.LIVE) prefs.lastGroup = target
+        applyFilter()
     }
 
     private fun closePanel() {
