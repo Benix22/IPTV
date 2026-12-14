@@ -144,6 +144,16 @@ class Prefs(context: Context) {
         if (cur.any { it.url == url }) storeProgress(cur.filter { it.url != url })
     }
 
+    fun isSeen(url: String): Boolean = parseFavs(str("seen")).contains(url)
+
+    fun markSeen(url: String) {
+        val s = parseFavs(str("seen"))
+        if (s.add(url)) {
+            val l = s.toList().takeLast(3000)
+            put("seen", JSONArray(l).toString())
+        }
+    }
+
     fun recents(key: String): List<Recent> {
         val out = ArrayList<Recent>()
         try {

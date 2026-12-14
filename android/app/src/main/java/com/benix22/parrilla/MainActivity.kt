@@ -212,6 +212,12 @@ class MainActivity : AppCompatActivity() {
         btnSeries.setOnClickListener { switchSection(Section.SERIES) }
         btnFavs.setOnClickListener { openFavs() }
         findViewById<View>(R.id.btnHomeMenu).setOnClickListener { hideHome(); openPanel() }
+        epAdapter = EpAdapter { }
+        findViewById<RecyclerView>(R.id.dEps).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity, LinearLayoutManager.HORIZONTAL, false)
+            adapter = epAdapter
+            itemAnimator = null
+        }
         groupAdapter.onFocusItem = { v, f -> if (f) showFocusLabel(v as TextView) else focusLabel.visibility = View.GONE }
         channelAdapter.onFocusTitle = { tv, f -> if (f) showFocusLabel(tv) else focusLabel.visibility = View.GONE }
         findViewById<View>(R.id.btnClose).setOnClickListener { closePanel() }
@@ -383,7 +389,7 @@ class MainActivity : AppCompatActivity() {
         if (vodPlaying) freeMemory()
         retries = 0
         if (!vodPlaying) prefs.lastUrl = ch.url
-        val inEpNow = vodPlaying && inEpisodes && all.any { it.url == ch.url }
+        val inEpNow = vodPlaying && epList.any { it.url == ch.url }
         prefs.addRecent(
             playSection.key,
             if (inEpNow) Recent(ch.url, "$seriesTitle · ${ch.name}", seriesLogo.ifBlank { ch.logo }, seriesTitle)
@@ -447,9 +453,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Al acabar un episodio pasa al siguiente de la misma temporada. */
     private fun playNextEpisode() {
-        if (!inEpisodes) return
-        val i = shown.indexOfFirst { it.url == current?.url }
-        if (i >= 0 && i + 1 < shown.size) play(shown[i + 1])
+        val i = epList.indexOfFirst { it.url == current?.url }
+        if (i >= 0 && i + 1 < epList.size) play(epList[i + 1])
     }
 
     // ---------------------------------------------------------------- audio y subtítulos
@@ -772,6 +777,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var epgLine: TextView
     private var playSection = Section.LIVE
     private var seriesLogo = ""
+    private var epList: List<Channel> = emptyList()
+    private var detailEps: List<Channel> = emptyList()
+    private var detailSeason = 0
+    private lateinit var epAdapter: EpAdapter
     private lateinit var detail: View
     private var detailCh: Channel? = null
 
@@ -845,9 +854,10 @@ class MainActivity : AppCompatActivity() {
         if (dur == C.TIME_UNSET || dur <= 0 || pos < 20000) return
         if (dur - pos < 90000 || pos * 100 / dur >= 95) {
             prefs.removeProgress(ch.url)
+            prefs.markSeen(ch.url)
             return
         }
-        val inEp = inEpisodes && all.any { it.url == ch.url }
+        val inEp = epList.any { it.url == ch.url }
         val name = if (inEp) "$seriesTitle · ${ch.name}" else ch.name
         val logo = if (inEp && seriesLogo.isNotBlank()) seriesLogo else ch.logo
         prefs.saveProgress(Progress(ch.url, name, logo, playSection.key, pos, dur, System.currentTimeMillis()))
@@ -887,21 +897,21 @@ class MainActivity : AppCompatActivity() {
         val play = findViewById<Button>(R.id.dPlay)
         val restart = findViewById<Button>(R.id.dRestart)
         play.text = when {
-            isSeries -> "▶ Ver episodios"
+            isSeries -> "Cargando episodios…"
             start > 0 -> "▶ Reanudar " + fmt(start)
             else -> "▶ Reproducir"
         }
         restart.visibility = if (start > 0) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.dTabsScroll).visibility = View.GONE
+        findViewById<View>(R.id.dEps).visibility = View.GONE
         play.setOnClickListener {
-            if (isSeries) {
-                hideDetail(false)
-                openSeries(ch)
-            } else playFromDetail(ch, start)
+            if (!isSeries) playFromDetail(ch, start)
         }
         restart.setOnClickListener {
             prefs.removeProgress(ch.url)
             playFromDetail(ch, 0L)
         }
+        if (isSeries) loadSeriesEpisodes(ch)
         findViewById<View>(R.id.dFav).setOnClickListener {
             toggleFavUrl(ch.url)
             updateDetailFav()
@@ -940,10 +950,99 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Carga los episodios de la serie y monta las pestañas de temporada en la ficha. */
+    private fun loadSeriesEpisodes(ch: Channel) {
+        detailEps = emptyList()
+        io.execute {
+            try {
+                val eps = repo.loadEpisodes(ch.url.removePrefix(SERIES_SCHEME))
+                ui.post {
+                    if (detailCh?.url != ch.url) return@post
+                    setupSeriesDetail(ch, eps)
+                }
+            } catch (e: Exception) {
+                ui.post {
+                    if (detailCh?.url != ch.url) return@post
+                    findViewById<Button>(R.id.dPlay).text = "No se pudieron cargar los episodios"
+                }
+            }
+        }
+    }
+
+    private fun epFraction(c: Channel): Int {
+        val p = prefs.progressFor(c.url) ?: return 0
+        return if (p.dur > 0) (p.pos * 100 / p.dur).toInt() else 0
+    }
+
+    private fun setupSeriesDetail(ch: Channel, eps: List<Channel>) {
+        detailEps = eps
+        // Episodio por el que seguir: el último empezado; si no hay, el primero sin ver.
+        val resume = eps.mapNotNull { e -> prefs.progressFor(e.url)?.let { e to it } }
+            .maxByOrNull { it.second.ts }
+        val target = resume?.first ?: eps.firstOrNull { !prefs.isSeen(it.url) } ?: eps.first()
+        val pos = resume?.second?.pos?.takeIf { it > 15000 } ?: 0L
+        val label = "T" + target.season + " · E" + target.num
+        val play = findViewById<Button>(R.id.dPlay)
+        play.text = if (pos > 0) "▶ Continuar $label  " + fmt(pos) else "▶ Reproducir $label"
+        play.setOnClickListener { playEpisode(ch, target, pos) }
+        val restart = findViewById<Button>(R.id.dRestart)
+        if (pos > 0) {
+            restart.visibility = View.VISIBLE
+            restart.text = "↺ Desde el principio"
+            restart.setOnClickListener {
+                prefs.removeProgress(target.url)
+                playEpisode(ch, target, 0L)
+            }
+        } else restart.visibility = View.GONE
+
+        epAdapter.fallbackImage = ch.logo
+        epAdapter.fraction = { epFraction(it) }
+        epAdapter.seen = { prefs.isSeen(it.url) }
+        epAdapter.onClickEp = { e -> playEpisode(ch, e, resumePos(e.url)) }
+
+        val seasons = eps.map { it.season }.distinct().sorted()
+        val tabs = findViewById<android.widget.LinearLayout>(R.id.dTabs)
+        tabs.removeAllViews()
+        for (s in seasons) {
+            val b = layoutInflater.inflate(R.layout.item_tab, tabs, false) as Button
+            b.text = "Temporada $s"
+            b.tag = s
+            b.setOnFocusChangeListener { _, f -> if (f) selectSeason(s) }
+            b.setOnClickListener {
+                selectSeason(s)
+                findViewById<RecyclerView>(R.id.dEps).requestFocus()
+            }
+            tabs.addView(b)
+        }
+        findViewById<View>(R.id.dTabsScroll).visibility = View.VISIBLE
+        findViewById<View>(R.id.dEps).visibility = View.VISIBLE
+        selectSeason(target.season)
+    }
+
+    private fun selectSeason(s: Int) {
+        if (detailSeason == s && epAdapter.items.isNotEmpty()) return
+        detailSeason = s
+        val tabs = findViewById<android.widget.LinearLayout>(R.id.dTabs)
+        for (i in 0 until tabs.childCount) tabs.getChildAt(i).isSelected = (tabs.getChildAt(i).tag == s)
+        epAdapter.items = detailEps.filter { it.season == s }
+        epAdapter.current = current?.url ?: ""
+        epAdapter.notifyDataSetChanged()
+    }
+
+    private fun playEpisode(series: Channel, ep: Channel, startMs: Long) {
+        epList = detailEps
+        seriesTitle = series.name
+        seriesLogo = series.logo
+        playFromDetail(ep, startMs)
+    }
+
     private fun hideDetail(restoreFocus: Boolean = true) {
         val ch = detailCh
         detail.visibility = View.GONE
         detailCh = null
+        detailSeason = 0
+        epAdapter.items = emptyList()
+        epAdapter.notifyDataSetChanged()
         (panel as android.view.ViewGroup).descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
         if (restoreFocus && ch != null) {
             val i = shown.indexOfFirst { it.url == ch.url }
@@ -998,14 +1097,14 @@ class MainActivity : AppCompatActivity() {
         ui.postDelayed(autoHideBar, 7000)
     }
 
-    private fun episodePos(): Int = if (inEpisodes) shown.indexOfFirst { it.url == current?.url } else -1
+    private fun episodePos(): Int = epList.indexOfFirst { it.url == current?.url }
 
     private fun stepEpisode(delta: Int) {
         val i = episodePos()
         val j = i + delta
-        if (i >= 0 && j in shown.indices) {
+        if (i >= 0 && j in epList.indices) {
             hideBar()
-            play(shown[j])
+            play(epList[j])
         }
     }
 
@@ -1016,7 +1115,7 @@ class MainActivity : AppCompatActivity() {
         val i = episodePos()
         findViewById<View>(R.id.barPrev).visibility = if (i > 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.barNext).visibility =
-            if (i >= 0 && i + 1 < shown.size) View.VISIBLE else View.GONE
+            if (i >= 0 && i + 1 < epList.size) View.VISIBLE else View.GONE
         playBar.visibility = View.VISIBLE
         findViewById<View>(R.id.barSpeed).visibility = if (vod) View.VISIBLE else View.GONE
         findViewById<View>(R.id.barLast).visibility = if (!vod && prevLive != null) View.VISIBLE else View.GONE

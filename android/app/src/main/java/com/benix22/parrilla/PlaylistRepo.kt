@@ -366,7 +366,19 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
             conn.disconnect()
         }
         if (out.isEmpty()) throw IOException("Esta serie no tiene episodios")
-        return out
+        return out.sortedWith(compareBy({ it.season }, { it.num }))
+    }
+
+    private fun niceDuration(secs: String, text: String): String {
+        var s = secs.toLongOrNull() ?: 0L
+        if (s <= 0 && text.isNotBlank()) {
+            val p = text.split(":").mapNotNull { it.trim().toLongOrNull() }
+            if (p.size == 3) s = p[0] * 3600 + p[1] * 60 + p[2]
+            else if (p.size == 2) s = p[0] * 60 + p[1]
+        }
+        if (s < 60) return ""
+        val m = (s + 30) / 60
+        return if (m >= 60) (m / 60).toString() + " h " + (m % 60).toString() + " min" else "$m min"
     }
 
     private fun readEpisodes(r: JsonReader, out: MutableList<Channel>, x: Xt) {
@@ -403,6 +415,8 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
             var title = ""
             var num = ""
             var ext = ""
+            var img = ""
+            var dur = ""
             var season = seasonKey
             r.beginObject()
             while (r.hasNext()) {
@@ -411,6 +425,26 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
                     "title" -> title = str(r)
                     "episode_num" -> num = str(r)
                     "container_extension" -> ext = str(r)
+                    "info" -> {
+                        if (r.peek() == JsonToken.BEGIN_OBJECT) {
+                            r.beginObject()
+                            var secs = ""
+                            var text = ""
+                            while (r.hasNext()) {
+                                when (r.nextName()) {
+                                    "movie_image", "cover_big" -> {
+                                        val v = str(r)
+                                        if (img.isEmpty() && v.startsWith("http")) img = v
+                                    }
+                                    "duration_secs" -> secs = str(r)
+                                    "duration" -> text = str(r)
+                                    else -> r.skipValue()
+                                }
+                            }
+                            r.endObject()
+                            dur = niceDuration(secs, text)
+                        } else r.skipValue()
+                    }
                     "season" -> {
                         val s = str(r)
                         if (s.isNotEmpty()) season = s
@@ -425,8 +459,12 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
                     Channel(
                         "T$season E$num · $label",
                         "Temporada $season",
-                        "",
-                        x.base + "/series/" + x.user + "/" + x.pass + "/" + id + "." + ext.ifEmpty { "mp4" }
+                        img,
+                        x.base + "/series/" + x.user + "/" + x.pass + "/" + id + "." + ext.ifEmpty { "mp4" },
+                        0L,
+                        season.filter { it.isDigit() }.toIntOrNull() ?: 0,
+                        num.filter { it.isDigit() }.toIntOrNull() ?: 0,
+                        dur
                     )
                 )
             }
