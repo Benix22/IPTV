@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.barAudio).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_AUDIO) }
         findViewById<View>(R.id.barSubs).setOnClickListener { hideBar(); chooseTrack(C.TRACK_TYPE_TEXT) }
-        findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openPanel() }
+        findViewById<View>(R.id.barList).setOnClickListener { hideBar(); openListFromPlayback() }
         findViewById<View>(R.id.barFormat).setOnClickListener { cycleFormat(); keepBar() }
         findViewById<View>(R.id.barSpeed).setOnClickListener { cycleSpeed(); keepBar() }
         findViewById<View>(R.id.barLast).setOnClickListener { hideBar(); goPrevious() }
@@ -778,6 +778,7 @@ class MainActivity : AppCompatActivity() {
     private var playSection = Section.LIVE
     private var seriesLogo = ""
     private var epList: List<Channel> = emptyList()
+    private var epSeries: Channel? = null
     private var detailEps: List<Channel> = emptyList()
     private var detailSeason = 0
     private lateinit var epAdapter: EpAdapter
@@ -1031,6 +1032,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun playEpisode(series: Channel, ep: Channel, startMs: Long) {
         epList = detailEps
+        epSeries = series
         seriesTitle = series.name
         seriesLogo = series.logo
         playFromDetail(ep, startMs)
@@ -1112,6 +1114,7 @@ class MainActivity : AppCompatActivity() {
         if (current == null) return
         val vod = vodPlaying
         findViewById<View>(R.id.seekRow).visibility = if (vod) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.barTitle).text = nowTitle()
         val i = episodePos()
         findViewById<View>(R.id.barPrev).visibility = if (i > 0) View.VISIBLE else View.GONE
         findViewById<View>(R.id.barNext).visibility =
@@ -1147,7 +1150,7 @@ class MainActivity : AppCompatActivity() {
     private fun togglePause() {
         val p = player ?: return
         p.playWhenReady = !p.playWhenReady
-        showOsd((if (p.playWhenReady) "▶ " else "⏸ ") + clock(p.currentPosition, p.duration))
+        showOsd(nowTitle() + "\n" + (if (p.playWhenReady) "▶ " else "⏸ ") + clock(p.currentPosition, p.duration))
     }
 
     private fun seekBy(deltaMs: Long) {
@@ -1766,6 +1769,19 @@ class MainActivity : AppCompatActivity() {
         setupLauncher.launch(Intent(this, SetupActivity::class.java))
     }
 
+    /** Desde la reproducción: si es un capítulo, vuelve a la ficha de su serie; si no, a la lista. */
+    private fun openListFromPlayback() {
+        val s = epSeries.takeIf { vodPlaying && epList.any { e -> e.url == current?.url } }
+        openPanel()
+        if (s != null) showDetail(s)
+    }
+
+    /** Título de lo que se reproduce; en un capítulo, con el nombre de la serie. */
+    private fun nowTitle(): String {
+        val c = current ?: return ""
+        return if (epList.any { it.url == c.url }) seriesTitle + " · " + c.name else c.name
+    }
+
     private fun openPanel() {
         hideSplash()
         hideHome()
@@ -1882,7 +1898,7 @@ class MainActivity : AppCompatActivity() {
 
         if (barVisible()) {
             if (code == KeyEvent.KEYCODE_MENU) {
-                if (down) { hideBar(); openPanel() }
+                if (down) { hideBar(); openListFromPlayback() }
                 return true
             }
             if (code == KeyEvent.KEYCODE_DPAD_UP && !vodPlaying &&
@@ -1916,7 +1932,7 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU -> {
-                    if (down) openPanel()
+                    if (down) openListFromPlayback()
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> {
@@ -1982,11 +1998,13 @@ class MainActivity : AppCompatActivity() {
             vodPlaying -> {
                 // Atrás durante una película o serie: para y vuelve al menú.
                 saveProgressNow()
+                val toSeries = epSeries.takeIf { epList.any { e -> e.url == current?.url } }
                 player?.stop()
                 current = null
                 vodPlaying = false
                 hideStatus()
                 openPanel()
+                toSeries?.let { showDetail(it) }
             }
             else -> AlertDialog.Builder(this)
                 .setTitle("¿Salir de la app?")
