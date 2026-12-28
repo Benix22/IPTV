@@ -16,6 +16,7 @@ import com.benix22.parrilla.data.Library
 import com.benix22.parrilla.data.PlaylistRepo
 import com.benix22.parrilla.data.Progress
 import com.benix22.parrilla.data.Section
+import com.benix22.parrilla.player.durationText
 import com.benix22.parrilla.player.remainingText
 import com.benix22.parrilla.ui.loadOver
 import com.benix22.parrilla.ui.setMark
@@ -45,14 +46,17 @@ class HomeScreen(
     private val heroPlay: Button = view(R.id.heroPlay)
     private val heroMeta: TextView = view(R.id.heroMeta)
     private val heroBackdrop: ImageView = view(R.id.heroBackdrop)
+    private val heroFade: View = view(R.id.heroFade)
     private val heroPoster: ImageView = view(R.id.heroPoster)
+    private val heroTitle: TextView = view(R.id.heroTitle)
+    private val heroPlot: TextView = view(R.id.heroPlot)
     private var heroUrl = ""
 
     init {
         view<View>(R.id.homeGoLive).setOnClickListener { events.onGoLive() }
         // Solo está en el móvil; en la tele el buscador es una tecla del mando.
         activity.findViewById<View?>(R.id.homeSearch)?.setOnClickListener { events.onSearch() }
-        hero.clipToOutline = true
+        heroPoster.clipToOutline = true
     }
 
     fun hasContent(): Boolean =
@@ -94,35 +98,59 @@ class HomeScreen(
 
     private fun renderHero(p: Progress?) {
         hero.visibility = if (p == null) View.GONE else View.VISIBLE
+        heroBackdrop.setImageDrawable(null)
+        heroFade.visibility = View.GONE
+        heroPoster.visibility = View.GONE
+        heroPlot.visibility = View.GONE
         heroUrl = p?.url ?: return
-        val left = "Quedan " + remainingText(p.dur - p.pos)
-        view<TextView>(R.id.heroTitle).text = p.name
-        heroMeta.text = left
+        view<TextView>(R.id.heroLeft).text = "Sigue donde lo dejaste  ·  Quedan " + remainingText(p.dur - p.pos)
+        heroTitle.text = p.name
+        heroMeta.text = ""
         heroPlay.text = "▶ Reanudar"
         heroPlay.setOnClickListener { events.onPlaySaved(p.asItem()) }
         val card = p.infoCard()
         val info: View = view(R.id.heroInfo)
         info.visibility = if (card == null) View.GONE else View.VISIBLE
         info.setOnClickListener { card?.let { events.onInfo(it) } }
-        heroBackdrop.setImageDrawable(null)
-        heroPoster.setImageDrawable(null)
-        heroPoster.visibility = if (p.logo.startsWith("http")) View.VISIBLE else View.GONE
-        if (p.logo.startsWith("http")) heroPoster.load(p.logo) { crossfade(150) }
-        if (card != null) loadInfo(p.url, card, left)
+        if (card != null) loadInfo(p, card) else showPoster(p.logo)
     }
 
-    /** Año, género e imagen de fondo, si el proveedor los tiene. */
-    private fun loadInfo(url: String, card: Channel, left: String) {
+    /** Sin imagen apaisada, la carátula ocupa su sitio. */
+    private fun showPoster(logo: String) {
+        if (!logo.startsWith("http")) return
+        heroPoster.setImageDrawable(null)
+        heroPoster.visibility = View.VISIBLE
+        heroPoster.load(logo) { crossfade(150) }
+    }
+
+    /** Título limpio, año, duración, género, sinopsis e imagen de fondo, si el proveedor los tiene. */
+    private fun loadInfo(p: Progress, card: Channel) {
         io.execute {
             val info = try {
                 repo.loadInfo(card.url)
             } catch (e: Exception) {
-                return@execute
+                null
             }
             ui.post {
-                if (heroUrl != url) return@post
-                heroMeta.text = listOf(info.year, info.genre, left).filter { it.isNotBlank() }.joinToString("  ·  ")
-                if (info.backdrop.isNotEmpty()) heroBackdrop.load(info.backdrop) { crossfade(200) }
+                if (heroUrl != p.url) return@post
+                if (info == null) {
+                    showPoster(p.logo)
+                    return@post
+                }
+                if (p.series == null && info.title.isNotBlank()) heroTitle.text = info.title
+                heroMeta.text = listOf(info.year, durationText(info.duration), info.genre)
+                    .filter { it.isNotBlank() }.joinToString("  ·  ")
+                heroPlot.text = info.plot
+                heroPlot.visibility = if (info.plot.isBlank()) View.GONE else View.VISIBLE
+                if (info.backdrop.isEmpty()) {
+                    showPoster(p.logo)
+                } else {
+                    heroFade.visibility = View.VISIBLE
+                    heroBackdrop.load(info.backdrop) {
+                        crossfade(200)
+                        listener(onError = { _, _ -> if (heroUrl == p.url) showPoster(p.logo) })
+                    }
+                }
             }
         }
     }
@@ -153,6 +181,7 @@ class HomeScreen(
 
     private fun progressCard(p: Progress): View {
         val v = activity.layoutInflater.inflate(R.layout.item_home, rows, false)
+        v.findViewById<View>(R.id.hClip).clipToOutline = true
         v.findViewById<TextView>(R.id.hName).text = p.name
         v.findViewById<TextView>(R.id.hSub).text = "Quedan " + remainingText(p.dur - p.pos)
         v.findViewById<ProgressBar>(R.id.hBar).progress = if (p.dur > 0) (p.pos * 100 / p.dur).toInt() else 0

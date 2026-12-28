@@ -64,6 +64,13 @@ class PlaybackSessionTest {
         assertEquals("1 h 04 min", remainingText(64 * 60_000L))
     }
 
+    @Test fun providerDuration() {
+        assertEquals("1 h 30 min", durationText("01:30:32"))
+        assertEquals("45 min", durationText("00:45:10"))
+        assertEquals("90 min", durationText("90 min"))
+        assertEquals("", durationText(""))
+    }
+
     @Test fun formatsTime() {
         assertEquals("2:03", timeText(123_000))
         assertEquals("1:02:03", timeText(3_723_000))

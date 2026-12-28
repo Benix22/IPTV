@@ -27,6 +27,10 @@
     <color name="focus_ring">#FFFFFF</color>
     <color name="focus_fill">#33FFFFFF</color>
     <color name="scrim">#99000000</color>
+    <color name="fade_strong">#D9090B10</color>
+    <color name="fade_soft">#80090B10</color>
+    <color name="fade_dim">#33090B10</color>
+    <color name="fade_none">#00090B10</color>
     <color name="scrim_text">#D9090B10</color>
     <color name="scrim_strong">#CC000000</color>
     <color name="progress_track">#3A4456</color>

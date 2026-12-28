@@ -7,6 +7,25 @@
     android:scrollbars="none"
     android:visibility="gone">
 
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/heroBackdrop"
+            android:layout_width="640dp"
+            android:layout_height="360dp"
+            android:layout_gravity="end|top"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:id="@+id/heroFade"
+            android:layout_width="640dp"
+            android:layout_height="360dp"
+            android:layout_gravity="end|top"
+            android:background="@drawable/art_fade" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -16,38 +35,31 @@
         <FrameLayout
             android:id="@+id/homeHero"
             android:layout_width="match_parent"
-            android:layout_height="232dp"
-            android:background="@color/hero">
-
-            <ImageView
-                android:id="@+id/heroBackdrop"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:alpha="0.45"
-                android:importantForAccessibility="no"
-                android:scaleType="centerCrop" />
+            android:layout_height="wrap_content"
+            android:paddingTop="32dp">
 
             <ImageView
                 android:id="@+id/heroPoster"
-                android:layout_width="120dp"
-                android:layout_height="180dp"
-                android:layout_gravity="end|center_vertical"
-                android:layout_marginEnd="48dp"
+                android:layout_width="134dp"
+                android:layout_height="200dp"
+                android:layout_gravity="end|top"
+                android:layout_marginEnd="56dp"
                 android:background="@drawable/thumb_bg"
                 android:importantForAccessibility="no"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
 
             <LinearLayout
-                android:layout_width="460dp"
+                android:layout_width="430dp"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingStart="28dp">
+                android:paddingStart="28dp"
+                android:paddingEnd="0dp">
 
                 <TextView
+                    android:id="@+id/heroLeft"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Sigue donde lo dejaste"
                     android:textColor="@color/primary"
                     android:textSize="12sp" />
 
@@ -55,7 +67,7 @@
                     android:id="@+id/heroTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="@color/text_primary"
@@ -66,29 +78,41 @@
                     android:id="@+id/heroMeta"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="4dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/text_nav"
                     android:textSize="13sp" />
 
+                <TextView
+                    android:id="@+id/heroPlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:ellipsize="end"
+                    android:lineSpacingMultiplier="1.1"
+                    android:maxLines="3"
+                    android:textColor="@color/text_primary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     android:orientation="horizontal">
 
                     <Button
                         android:id="@+id/heroPlay"
                         style="@style/BtnPrimary"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp" />
+                        android:layout_height="@dimen/button_height" />
 
                     <Button
                         android:id="@+id/heroInfo"
                         style="@style/Btn"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="@dimen/button_height"
                         android:layout_marginStart="10dp"
                         android:text="Ver ficha" />
                 </LinearLayout>
@@ -127,9 +151,10 @@
                 android:id="@+id/homeGoLive"
                 style="@style/BtnPrimary"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="@dimen/button_height"
                 android:layout_marginTop="18dp"
                 android:text="Ver canales" />
         </LinearLayout>
     </LinearLayout>
+    </FrameLayout>
 </ScrollView>

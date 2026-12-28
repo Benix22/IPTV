@@ -15,6 +15,10 @@ SER_CATS = [("20", "Series A")]
 SERIES = [(201, "Serie Prueba", "20"), (202, "Otra Serie", "20")]
 
 
+IMG = "http://10.0.2.2:%d/img/" % PORT
+PLOT = ("Sinopsis de prueba bastante larga para comprobar cómo se recorta en la tele. " * 5).strip()
+
+
 def cats(c):
     return [{"category_id": i, "category_name": n} for i, n in c]
 
@@ -26,16 +30,18 @@ def api(q):
         return [{"stream_id": i, "name": n, "category_id": c, "stream_icon": "", "epg_channel_id": None} for i, n, c in LIVE]
     if a == "get_vod_categories": return cats(VOD_CATS)
     if a == "get_vod_streams":
-        return [{"stream_id": i, "name": n, "category_id": c, "container_extension": "mp4", "added": str(t)} for i, n, c, t in VOD]
+        return [{"stream_id": i, "name": n, "category_id": c, "container_extension": "mp4", "added": str(t),
+                 "stream_icon": IMG + "poster.jpg"} for i, n, c, t in VOD]
     if a == "get_series_categories": return cats(SER_CATS)
-    if a == "get_series": return [{"series_id": i, "name": n, "category_id": c, "cover": ""} for i, n, c in SERIES]
+    if a == "get_series": return [{"series_id": i, "name": n, "category_id": c, "cover": IMG + "poster.jpg"} for i, n, c in SERIES]
     if a == "get_vod_info":
-        return {"info": {"plot": "Sinopsis de prueba", "releasedate": "2024-01-01", "genre": "Drama"}}
+        return {"info": {"plot": PLOT, "releasedate": "2024-01-01", "genre": "Drama", "duration": "01:52:10",
+                         "cast": "Actriz Uno, Actor Dos, Actriz Tres", "backdrop_path": [IMG + "backdrop.jpg"]}}
     if a == "get_series_info":
         def ep(s, n):
             return {"id": str(3000 + s * 10 + n), "title": "Capítulo %d" % n, "episode_num": n, "season": s,
                     "container_extension": "mp4", "info": {"duration_secs": 60}}
-        return {"info": {"plot": "Sinopsis de serie"}, "episodes": {"1": [ep(1, 1), ep(1, 2)], "2": [ep(2, 1)]}}
+        return {"info": {"plot": PLOT.replace("prueba", "serie"), "cast": "Actriz Uno, Actor Dos", "backdrop_path": [IMG + "backdrop.jpg"]}, "episodes": {"1": [ep(1, 1), ep(1, 2)], "2": [ep(2, 1)]}}
     if a == "get_short_epg":
         now = int(time.time())
         t = lambda s: base64.b64encode(s.encode()).decode()
@@ -61,6 +67,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path.startswith("/live/") and name != "4.ts": return self.media("live.ts", "video/mp2t")
         if u.path.startswith("/movie/"): return self.media("movie.mp4", "video/mp4")
         if u.path.startswith("/series/"): return self.media("episode.mp4", "video/mp4")
+        if u.path.startswith("/img/"): return self.media(name, "image/jpeg")
         self.send(404, b"no", "text/plain")
 
     def send(self, code, body, ctype):

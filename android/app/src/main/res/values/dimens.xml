@@ -11,8 +11,8 @@
     <!-- Radios -->
     <dimen name="radius_card">12dp</dimen>
     <dimen name="radius_card_lg">16dp</dimen>
-    <dimen name="radius_button">18dp</dimen>
-    <dimen name="radius_chip">18dp</dimen>
+    <dimen name="radius_button">8dp</dimen>
+    <dimen name="radius_chip">10dp</dimen>
     <dimen name="radius_small">8dp</dimen>
 
     <!-- Foco -->
@@ -23,6 +23,10 @@
     <dimen name="touch_min">48dp</dimen>
     <!-- Márgenes de la configuración: amplios en la tele, justos en el móvil -->
     <dimen name="setup_margin">20dp</dimen>
+    <!-- Botones finos en la tele; en el móvil, altura cómoda para el dedo -->
+    <dimen name="button_height">44dp</dimen>
+    <dimen name="home_card_w">164dp</dimen>
+    <dimen name="home_card_h">96dp</dimen>
     <dimen name="sidebar_closed">72dp</dimen>
     <dimen name="sidebar_open">208dp</dimen>
 

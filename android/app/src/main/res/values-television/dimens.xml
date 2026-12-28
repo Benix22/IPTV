@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="setup_margin">48dp</dimen>
+    <dimen name="button_height">36dp</dimen>
+    <dimen name="home_card_w">200dp</dimen>
+    <dimen name="home_card_h">116dp</dimen>
 </resources>

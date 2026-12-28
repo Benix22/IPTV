@@ -17,3 +17,13 @@ fun remainingText(ms: Long): String {
     val min = ((ms + 59_999) / 60_000).coerceAtLeast(1)
     return if (min >= 60) "%d h %02d min".format(min / 60, min % 60) else "$min min"
 }
+
+private val clockDuration = Regex("(\\d+):(\\d{2}):\\d{2}")
+
+/** Duración del proveedor («01:30:32») en palabras: «1 h 30 min». Si viene de otra forma, se deja igual. */
+fun durationText(raw: String): String {
+    val m = clockDuration.matchEntire(raw.trim()) ?: return raw
+    val h = m.groupValues[1].toInt()
+    val min = m.groupValues[2].toInt()
+    return if (h > 0) "$h h $min min" else "$min min"
+}
