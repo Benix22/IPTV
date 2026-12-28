@@ -133,7 +133,14 @@ def check(name, ok):
     total += 1
     ok = bool(ok)
     print(("PASS  " if ok else "FAIL  ") + name, flush=True)
-    if not ok: fails.append(name)
+    if not ok:
+        fails.append(name)
+        try:
+            vs = views()
+            print("      foco: " + str([v["path"][-4:] for v in vs if v["focus"]]))
+            print("      visibles: " + ",".join(v["id"] for v in vs if v["vis"] and v["id"])[:600])
+            print("      peticiones: " + str(requests()[-4:]))
+        except Exception as e: print("      " + repr(e))
     shot(name)
 
 
@@ -158,8 +165,14 @@ def seed(**kv):
           "chmod 660 %s/shared_prefs/parrilla.xml && restorecon -R %s" % (d, d, d, d, d, d, d))
 
 
+def leave_touch():
+    """Un toque deja Android en modo táctil, sin foco. TAB sale de él y la app no lo usa para nada."""
+    key("KEYCODE_TAB", wait=0.5)
+
+
 def launch():
     shell("am force-stop " + PKG)
+    leave_touch()
     shell("am start -n " + ACT)
     time.sleep(6)
 
@@ -218,6 +231,8 @@ try:
     tap("barSleep")
     check("abre el temporizador", any("30 minutos" in t for t, _ in texts()[1]))
     key("KEYCODE_BACK")
+    leave_touch()
+    if visible("playBar"): key("KEYCODE_BACK")
     key("KEYCODE_MENU")
     check("menú abre el panel sobre el directo", wait(lambda: visible("panel") and visible("btnClose"), 6))
     key("KEYCODE_MENU")
@@ -251,6 +266,7 @@ try:
     check("favorito desde la ficha", wait(lambda: "/102.mp4" in prefs().get("favs", ""), 5))
     tap("dPlay")
     check("reproducir película", wait(lambda: played("/movie/u/p/102.mp4")) and not visible("panel"))
+    leave_touch()
     time.sleep(6)
     key("KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_RIGHT")
     key("KEYCODE_DPAD_DOWN")
@@ -274,11 +290,13 @@ try:
     check("ofrece el primer capítulo", "T1 · E1" in texts()[0].get("dPlay", ""))
     tap("dPlay")
     check("reproduce el capítulo", wait(lambda: played("/series/u/p/3011.mp4")))
+    leave_touch()
     time.sleep(5)
     key("KEYCODE_DPAD_DOWN")
     check("la barra ofrece capítulo siguiente", wait(lambda: visible("barNext") and not visible("barPrev"), 6))
     tap("barNext")
     check("siguiente pasa al capítulo 2", wait(lambda: played("/series/u/p/3012.mp4")))
+    leave_touch()
     time.sleep(4)
     key(*["KEYCODE_DPAD_RIGHT"] * 5, wait=0.4)
     check("al acabar pasa solo a la temporada 2", wait(lambda: played("/series/u/p/3021.mp4"), 30))
