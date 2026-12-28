@@ -1,0 +1,318 @@
+"""Prueba de extremo a extremo con mando: instala el APK en el emulador y recorre las funciones principales.
+Uso: python3 run.py app.apk carpeta_de_salida"""
+import html, json, os, re, subprocess, sys, time
+
+APK, OUT = sys.argv[1], sys.argv[2]
+PKG = "com.slrsoluciones.iptvme"
+ACT = PKG + "/com.benix22.parrilla.MainActivity"
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(OUT, exist_ok=True)
+LOG = os.path.join(OUT, "servidor.log")
+fails, total, shots = [], 0, 0
+
+
+def sh(*a, timeout=60):
+    return subprocess.run(a, capture_output=True, text=True, timeout=timeout, errors="replace").stdout
+
+
+def adb(*a): return sh("adb", *a)
+def shell(c): return adb("shell", c)
+
+
+def key(*codes, wait=0.7):
+    for c in codes:
+        shell("input keyevent " + c)
+        time.sleep(wait)
+
+
+NODE = re.compile(r"^(\s*)[\w.$]+\{[0-9a-f]+ ([A-Z.]{9,10}) ([A-Z.]{8}) (-?\d+),(-?\d+)-(-?\d+),(-?\d+)(?: #[0-9a-f]+ \S+?:id/(\w+))?")
+
+
+def views():
+    """Árbol de vistas de la actividad: id, visible (con sus padres), foco, seleccionado y posición."""
+    txt = shell("dumpsys activity " + PKG)
+    out, stack, on = [], [], False
+    for line in txt.splitlines():
+        if "View Hierarchy:" in line:
+            if out: break
+            on = True
+            continue
+        if not on: continue
+        m = NODE.match(line)
+        if not m:
+            if out and line.strip().startswith("Looper"): break
+            continue
+        ind = len(m[1])
+        while stack and stack[-1]["ind"] >= ind: stack.pop()
+        par = stack[-1] if stack else None
+        x, y = int(m[4]) + (par["x"] if par else 0), int(m[5]) + (par["y"] if par else 0)
+        n = dict(ind=ind, id=m[8] or "", vis=m[2][0] == "V" and (par["vis"] if par else True),
+                 focus=m[3][1] == "F", sel=m[3][2] == "S", x=x, y=y,
+                 w=int(m[6]) - int(m[4]), h=int(m[7]) - int(m[5]),
+                 path=(par["path"] if par else []) + [m[8] or "-"])
+        stack.append(n)
+        out.append(n)
+    return out
+
+
+def find(i): return next((v for v in views() if v["id"] == i), None)
+def visible(i):
+    v = find(i)
+    return bool(v and v["vis"])
+
+
+def focus_in(i): return any(v["focus"] and i in v["path"] for v in views())
+
+
+def tap(i):
+    v = find(i)
+    if not v or not v["vis"]: return False
+    shell("input tap %d %d" % (v["x"] + v["w"] // 2, v["y"] + v["h"] // 2))
+    time.sleep(1)
+    return True
+
+
+def tap_child(i, n):
+    c = [v for v in views() if len(v["path"]) > 1 and v["path"][-2] == i and v["vis"]]
+    c.sort(key=lambda v: (v["y"], v["x"]))
+    if len(c) <= n: return False
+    shell("input tap %d %d" % (c[n]["x"] + c[n]["w"] // 2, c[n]["y"] + c[n]["h"] // 2))
+    time.sleep(1)
+    return True
+
+
+def texts():
+    """Textos en pantalla: {id: texto} y lista de todos (con uiautomator)."""
+    for _ in range(4):
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        x = shell("cat /sdcard/ui.xml")
+        if "<hierarchy" in x: break
+        time.sleep(1)
+    ids, allt = {}, []
+    for m in re.finditer(r"<node [^>]*>", x):
+        t = html.unescape(re.search(r' text="([^"]*)"', m[0])[1])
+        r = re.search(r'resource-id="([^"]*)"', m[0])[1].split("/")[-1]
+        b = [int(z) for z in re.findall(r"\d+", re.search(r'bounds="([^"]*)"', m[0])[1])]
+        if t:
+            allt.append((t, b))
+            ids.setdefault(r, t)
+    return ids, allt
+
+
+def tap_text(s):
+    for t, b in texts()[1]:
+        if s in t:
+            shell("input tap %d %d" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            time.sleep(1)
+            return True
+    return False
+
+
+def prefs():
+    x = shell("cat /data/data/%s/shared_prefs/parrilla.xml" % PKG)
+    p = {m[1]: html.unescape(m[2]) for m in re.finditer(r'<string name="([^"]+)">(.*?)</string>', x, re.S)}
+    p.update({m[1]: m[2] for m in re.finditer(r'<int name="([^"]+)" value="([^"]+)"', x)})
+    return p
+
+
+def requests(): return open(LOG).read().splitlines() if os.path.exists(LOG) else []
+
+
+def wait(cond, secs=12):
+    end = time.time() + secs
+    while time.time() < end:
+        try:
+            if cond(): return True
+        except Exception: pass
+        time.sleep(0.5)
+    return False
+
+
+def check(name, ok):
+    global total
+    total += 1
+    ok = bool(ok)
+    print(("PASS  " if ok else "FAIL  ") + name, flush=True)
+    if not ok: fails.append(name)
+    shot(name)
+
+
+def shot(name):
+    global shots
+    shots += 1
+    f = "%02d_%s.png" % (shots, re.sub(r"\W+", "_", name)[:50])
+    with open(os.path.join(OUT, f), "wb") as h:
+        h.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+
+def seed(**kv):
+    shell("am force-stop " + PKG)
+    body = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n" + "".join(
+        '<string name="%s">%s</string>\n' % (k, html.escape(v)) for k, v in kv.items()) + "</map>\n"
+    f = os.path.join(OUT, "seed.xml")
+    open(f, "w").write(body)
+    adb("push", f, "/data/local/tmp/seed.xml")
+    d = "/data/data/" + PKG
+    shell("mkdir -p %s/shared_prefs && cp /data/local/tmp/seed.xml %s/shared_prefs/parrilla.xml && "
+          "chown -R $(stat -c %%u:%%g %s) %s/shared_prefs && chmod 771 %s/shared_prefs && "
+          "chmod 660 %s/shared_prefs/parrilla.xml && restorecon -R %s" % (d, d, d, d, d, d, d))
+
+
+def launch():
+    shell("am force-stop " + PKG)
+    shell("am start -n " + ACT)
+    time.sleep(6)
+
+
+def played(path, since=0): return any(path in r for r in requests()[since:])
+
+
+# ------------------------------------------------------------------ preparación
+def ff(*a): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *a], check=True)
+def clip(secs, out, *extra):
+    ff("-f", "lavfi", "-i", "testsrc=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", str(secs),
+       "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "15", "-c:a", "aac", *extra, os.path.join(OUT, out))
+
+
+clip(300, "live.ts")
+clip(600, "movie.mp4", "-movflags", "+faststart")
+clip(150, "episode.mp4", "-movflags", "+faststart")
+srv = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_xtream.py"), OUT, LOG])
+adb("root"); time.sleep(3); adb("wait-for-device")
+shell("wm size 1080x1920; wm density 320")
+for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    shell("settings put global %s 0" % s)
+shell("settings put secure show_ime_with_hard_keyboard 0")
+print(adb("install", "-r", APK).strip())
+adb("logcat", "-c")
+
+try:
+    # 1. Sin lista configurada
+    launch()
+    check("sin lista abre la configuración", "SetupActivity" in shell("dumpsys activity activities | grep -i resumed"))
+
+    # 2. Directo
+    seed(xtreamServer="http://10.0.2.2:8090", xtreamUser="u", xtreamPass="p")
+    launch()
+    check("primer arranque abre el panel con foco en los canales", wait(lambda: visible("panel") and focus_in("channelList")))
+    ids, al = texts()
+    check("carga los 6 canales", "6" in ids.get("info", "") and any("Canal Uno" in t for t, _ in al))
+    check("muestra las categorías", any(t == "Noticias" for t, _ in al) and any(t == "Deportes" for t, _ in al))
+    check("la guía aparece al enfocar", wait(lambda: "Programa actual" in texts()[0].get("epgLine", ""), 8))
+    key("KEYCODE_DPAD_CENTER")
+    check("OK reproduce el canal y cierra el panel", wait(lambda: played("/live/u/p/1.ts")) and not visible("panel"))
+    check("guarda el último canal", wait(lambda: prefs().get("lastUrl", "").endswith("/1.ts")))
+    key("KEYCODE_DPAD_DOWN")
+    check("abajo pasa al canal siguiente", wait(lambda: played("/live/u/p/2.ts")))
+    n = len(requests())
+    key("KEYCODE_LAST_CHANNEL")
+    check("canal anterior vuelve al uno", wait(lambda: played("/live/u/p/1.ts", n)))
+    key("KEYCODE_5", wait=0.2)
+    check("marcar 5 sintoniza el canal 5", wait(lambda: played("/live/u/p/5.ts")))
+    key("KEYCODE_DPAD_CENTER")
+    check("OK muestra la barra con foco en audio", wait(lambda: visible("playBar") and focus_in("barAudio"), 6))
+    check("en directo no hay barra de tiempo", not visible("seekRow"))
+    tap("barFormat")
+    check("formato cambia y se guarda", wait(lambda: prefs().get("resizeMode") == "1", 5))
+    if not visible("playBar"): key("KEYCODE_DPAD_CENTER")
+    tap("barSleep")
+    check("abre el temporizador", any("30 minutos" in t for t, _ in texts()[1]))
+    key("KEYCODE_BACK")
+    key("KEYCODE_MENU")
+    check("menú abre el panel sobre el directo", wait(lambda: visible("panel") and visible("btnClose"), 6))
+    key("KEYCODE_MENU")
+    check("menú sobre un canal lo marca favorito", wait(lambda: "/5.ts" in prefs().get("favs", ""), 5))
+    key("KEYCODE_BACK")
+    check("atrás cierra el panel y sigue el canal", wait(lambda: not visible("panel"), 4))
+    key("KEYCODE_4", wait=0.2)
+    check("canal caído: avisa con el código HTTP tras reintentar", wait(lambda: "HTTP 404" in texts()[0].get("status", ""), 30))
+
+    # 3. Categorías, orden y búsqueda
+    key("KEYCODE_MENU")
+    tap_text("Noticias")
+    check("filtrar por categoría", wait(lambda: "Noticias" in texts()[0].get("info", "") and "3" in texts()[0].get("info", ""), 6))
+    tap("btnMovies")
+    check("películas carga la lista", wait(lambda: "Películas" in texts()[0].get("info", "") and "5" in texts()[0].get("info", ""), 15))
+    check("películas marcada en el menú lateral", find("btnMovies")["sel"] and not find("btnLive")["sel"])
+    tap("btnOrganize"); tap_text("Ordenar por"); tap_text("Nombre A")
+    time.sleep(1)
+    order = [t for t, _ in texts()[1] if "Película" in t and "Películas" not in t]
+    check("ordenar por nombre", prefs().get("sort_movies") == "1" and order[:1] == ["Alfa Película"])
+    tap("searchBox"); shell("input text cancion"); time.sleep(2)
+    ids, al = texts()
+    check("buscar sin tildes encuentra Canción Única", "1" in ids.get("info", "") and any("Canción Única" in t for t, _ in al))
+    tap("btnMovies")
+    check("cambiar de sección limpia la búsqueda", wait(lambda: "Resultados" not in texts()[0].get("info", "Resultados"), 6))
+
+    # 4. Ficha y reproducción de película
+    tap_child("channelList", 0)
+    check("la ficha se abre con la sinopsis", wait(lambda: visible("detail") and "Sinopsis de prueba" in texts()[0].get("dPlot", ""), 10))
+    tap("dFav")
+    check("favorito desde la ficha", wait(lambda: "/102.mp4" in prefs().get("favs", ""), 5))
+    tap("dPlay")
+    check("reproducir película", wait(lambda: played("/movie/u/p/102.mp4")) and not visible("panel"))
+    time.sleep(6)
+    key("KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_RIGHT")
+    key("KEYCODE_DPAD_DOWN")
+    check("la barra de película tiene tiempo y velocidad", wait(lambda: visible("playBar") and visible("seekRow") and visible("barSpeed") and focus_in("barPlay"), 6))
+    key("KEYCODE_BACK"); time.sleep(3)
+    key("KEYCODE_BACK")
+    check("atrás para y vuelve al panel", wait(lambda: visible("panel"), 6))
+    pr = json.loads(prefs().get("progress", "[]"))
+    check("guarda el progreso tras avanzar", any(x["u"].endswith("/102.mp4") and x["p"] >= 60000 for x in pr))
+    tap_child("channelList", 0)
+    check("la ficha ofrece reanudar", wait(lambda: "Reanudar" in texts()[0].get("dPlay", ""), 8))
+    key("KEYCODE_BACK")
+    tap_text("Continuar viendo")
+    check("continuar viendo la lista", wait(lambda: "1" in texts()[0].get("info", "") and "Continuar" in texts()[0].get("info", ""), 6))
+
+    # 5. Series
+    tap("btnSeries")
+    check("series carga la lista", wait(lambda: "Series" in texts()[0].get("info", "") and "2" in texts()[0].get("info", ""), 15))
+    tap_child("channelList", 0)
+    check("la ficha de serie trae las dos temporadas", wait(lambda: len([v for v in views() if len(v["path"]) > 1 and v["path"][-2] == "dTabs" and v["vis"]]) == 2, 10))
+    check("ofrece el primer capítulo", "T1 · E1" in texts()[0].get("dPlay", ""))
+    tap("dPlay")
+    check("reproduce el capítulo", wait(lambda: played("/series/u/p/3011.mp4")))
+    time.sleep(5)
+    key("KEYCODE_DPAD_DOWN")
+    check("la barra ofrece capítulo siguiente", wait(lambda: visible("barNext") and not visible("barPrev"), 6))
+    tap("barNext")
+    check("siguiente pasa al capítulo 2", wait(lambda: played("/series/u/p/3012.mp4")))
+    time.sleep(4)
+    key(*["KEYCODE_DPAD_RIGHT"] * 5, wait=0.4)
+    check("al acabar pasa solo a la temporada 2", wait(lambda: played("/series/u/p/3021.mp4"), 30))
+    time.sleep(4)
+    key("KEYCODE_BACK")
+    check("atrás desde un capítulo vuelve a la ficha de la serie", wait(lambda: visible("detail") and visible("dTabs"), 10))
+    key("KEYCODE_BACK")
+    check("atrás cierra la ficha", wait(lambda: not visible("detail") and visible("panel"), 5))
+
+    # 6. Favoritos y menú lateral
+    tap("btnFavs")
+    check("la vista de favoritos se abre", wait(lambda: "Favoritos" in texts()[0].get("info", ""), 8) and find("btnFavs")["sel"])
+    tap_text("Directo")
+    check("favoritos de directo tiene 1 canal", wait(lambda: "Directo" in texts()[0].get("info", "") and "1" in texts()[0].get("info", ""), 6))
+
+    # 7. Inicio
+    launch()
+    check("al reabrir aparece el inicio con lo último visto", wait(lambda: visible("home") and focus_in("homeLive"), 10))
+    ids, al = texts()
+    check("el inicio incluye película y serie", any("Alfa Película" in t for t, _ in al) and any("Serie Prueba" in t for t, _ in al))
+    n = len(requests())
+    key("KEYCODE_DPAD_CENTER")
+    check("OK en el inicio reproduce", wait(lambda: any(r.startswith("/live/") for r in requests()[n:])) and not visible("home"))
+    shell("input keyevent KEYCODE_HOME"); time.sleep(3)
+    n = len(requests())
+    shell("am start -n " + ACT); time.sleep(3)
+    check("al volver a la app sigue viva", shell("pidof " + PKG).strip() != "")
+finally:
+    crash = adb("logcat", "-d", "-s", "AndroidRuntime:E")
+    open(os.path.join(OUT, "logcat.txt"), "w").write(adb("logcat", "-d"))
+    srv.terminate()
+
+check("sin cierres inesperados", "FATAL EXCEPTION" not in crash)
+if "FATAL" in crash: print(crash[-4000:])
+print("\n%d de %d correctas" % (total - len(fails), total))
+for f in fails: print("  falla: " + f)
+sys.exit(1 if fails else 0)
