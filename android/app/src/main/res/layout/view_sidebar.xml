@@ -5,6 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/sidebar"
     android:clickable="true"
+    android:focusable="false"
     android:orientation="vertical"
     android:paddingStart="14dp"
     android:paddingTop="20dp"

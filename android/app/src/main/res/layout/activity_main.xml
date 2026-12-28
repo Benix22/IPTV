@@ -73,6 +73,7 @@
         android:layout_height="match_parent"
         android:background="@color/panel_bg"
         android:clickable="true"
+        android:focusable="false"
         android:visibility="gone">
 
         <FrameLayout

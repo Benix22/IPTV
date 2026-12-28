@@ -138,7 +138,9 @@ def check(name, ok):
         try:
             vs = views()
             print("      foco: " + str([v["path"][-4:] for v in vs if v["focus"]]))
-            print("      visibles: " + ",".join(v["id"] for v in vs if v["vis"] and v["id"])[:600])
+            big = {"home", "catalog", "history", "settings", "detail", "playBar", "panel", "homeHero", "homeCont", "homeFavs", "homeLast"}
+            print("      visibles: " + ",".join(v["id"] for v in vs if v["vis"] and v["id"] in big))
+            print("      textos: " + " | ".join(t for t, _ in texts()[1])[:300])
             print("      peticiones: " + str(requests()[-4:]))
         except Exception as e: print("      " + repr(e))
     shot(name)
@@ -300,7 +302,9 @@ try:
     time.sleep(4)
     key(*["KEYCODE_DPAD_RIGHT"] * 5, wait=0.4)
     check("al acabar pasa solo a la temporada 2", wait(lambda: played("/series/u/p/3021.mp4"), 30))
-    time.sleep(4)
+    time.sleep(5)
+    key("KEYCODE_DPAD_RIGHT")
+    time.sleep(2)
     key("KEYCODE_BACK")
     check("atrás desde un capítulo vuelve a la ficha de la serie", wait(lambda: visible("detail") and visible("dTabs"), 10))
     key("KEYCODE_BACK")
