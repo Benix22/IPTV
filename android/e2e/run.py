@@ -1,6 +1,6 @@
 """Prueba de extremo a extremo con mando: instala el APK en el emulador y recorre las funciones principales.
 Uso: python3 run.py app.apk carpeta_de_salida"""
-import html, json, os, re, subprocess, sys, time
+import base64, html, json, os, re, subprocess, sys, time
 
 APK, OUT = sys.argv[1], sys.argv[2]
 PKG = "com.slrsoluciones.iptvme"
@@ -154,6 +154,18 @@ def shot(name):
         h.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
+def picture(name):
+    """Captura reducida dentro del propio registro, para revisarla sin descargar los artefactos."""
+    raw = os.path.join(OUT, "vista_%s.png" % name)
+    with open(raw, "wb") as h:
+        h.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    jpg = raw[:-4] + ".jpg"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-vf", "scale=960:-1", "-q:v", "5", jpg])
+    if os.path.exists(jpg):
+        b = base64.b64encode(open(jpg, "rb").read()).decode()
+        for i in range(0, len(b), 4000): print("IMG %s %s" % (name, b[i:i + 4000]))
+
+
 def seed(**kv):
     shell("am force-stop " + PKG)
     body = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n" + "".join(
@@ -195,6 +207,7 @@ clip(150, "episode.mp4", "-movflags", "+faststart")
 srv = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_xtream.py"), OUT, LOG])
 adb("root"); time.sleep(3); adb("wait-for-device")
 shell("wm size 1080x1920; wm density 320")
+print("pantalla: " + " ".join(shell("wm size; wm density").split()))
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell("settings put global %s 0" % s)
 shell("settings put secure show_ime_with_hard_keyboard 0")
@@ -214,6 +227,7 @@ try:
     check("carga los 6 canales", "6" in ids.get("info", "") and any("Canal Uno" in t for t, _ in al))
     check("muestra las categorías", any(t == "Noticias" for t, _ in al) and any(t == "Deportes" for t, _ in al))
     check("la guía aparece al enfocar", wait(lambda: "Programa actual" in texts()[0].get("epgLine", ""), 8))
+    picture("directo")
     key("KEYCODE_DPAD_CENTER")
     check("OK reproduce el canal y cierra el panel", wait(lambda: played("/live/u/p/1.ts")) and not visible("panel"))
     check("guarda el último canal", wait(lambda: prefs().get("lastUrl", "").endswith("/1.ts")))
@@ -262,6 +276,7 @@ try:
     check("cambiar de sección limpia la búsqueda", wait(lambda: "Resultados" not in texts()[0].get("info", "Resultados"), 6))
 
     # 4. Ficha y reproducción de película
+    picture("peliculas")
     tap_child("channelList", 0)
     check("la ficha se abre con la sinopsis", wait(lambda: visible("detail") and "Sinopsis de prueba" in texts()[0].get("dPlot", ""), 10))
     tap("dFav")
@@ -323,11 +338,13 @@ try:
     ids, al = texts()
     check("el inicio destaca lo último y ofrece seguir", "Reanudar" in ids.get("heroPlay", "") and any("Continuar viendo" in t for t, _ in al))
     check("el inicio tiene los canales favoritos", visible("homeFavs"))
+    picture("inicio")
     n = len(requests())
     key("KEYCODE_DPAD_LEFT")
     check("izquierda abre el menú lateral en Inicio", wait(lambda: any(v["id"] == "btnHome" and v["focus"] for v in views()) and find("sidebar")["w"] > 300, 5))
     ids, al = texts()
     check("el menú abierto muestra los nombres", all(any(t == x for t, _ in al) for x in ("Inicio", "Directo", "Mi lista", "Historial", "Listas", "Ajustes")))
+    picture("menu")
     key("KEYCODE_DPAD_UP")
     check("arriba del todo no se sale del menú", any(v["id"] == "btnHome" and v["focus"] for v in views()))
     key(*["KEYCODE_DPAD_DOWN"] * 5, wait=0.4)
@@ -336,6 +353,7 @@ try:
     check("el historial se abre con el foco en la lista", wait(lambda: visible("history") and focus_in("historyList"), 6))
     ids, al = texts()
     check("el historial tiene película, serie y fecha", any("Alfa Película" in t for t, _ in al) and any("Serie Prueba" in t for t, _ in al) and any(t == "Hoy" for t, _ in al))
+    picture("historial")
     tap_text("Películas")
     check("el historial se filtra por tipo", wait(lambda: not any("Serie Prueba" in t for t, _ in texts()[1]) and any("Alfa Película" in t for t, _ in texts()[1]), 6))
     tap_child("historyList", 0)
@@ -363,6 +381,7 @@ try:
     before = prefs().get("resizeMode")
     tap_text("Formato de imagen")
     check("ajustes cambia el formato", wait(lambda: prefs().get("resizeMode") != before, 5))
+    picture("ajustes")
     check("ajustes muestra la versión", any(re.fullmatch(r"\d+\.\d+\.\d+", t) for t, _ in texts()[1]))
     tap("btnLists")
     check("listas abre la configuración", wait(lambda: "SetupActivity" in shell("dumpsys activity activities | grep -i resumed"), 6))
