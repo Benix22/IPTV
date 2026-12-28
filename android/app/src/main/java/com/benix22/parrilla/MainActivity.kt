@@ -1,6 +1,5 @@
 package com.benix22.parrilla
 
-import android.app.UiModeManager
 import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.res.Configuration
@@ -9,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewStub
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -31,8 +31,11 @@ import com.benix22.parrilla.history.HistoryScreen
 import com.benix22.parrilla.home.HomeScreen
 import com.benix22.parrilla.input.AppActions
 import com.benix22.parrilla.input.RemoteControl
+import com.benix22.parrilla.nav.BottomBar
 import com.benix22.parrilla.nav.Destination
 import com.benix22.parrilla.nav.MenuScreen
+import com.benix22.parrilla.nav.MoreScreen
+import com.benix22.parrilla.nav.Sidebar
 import com.benix22.parrilla.player.ChannelDialer
 import com.benix22.parrilla.player.EpgGuide
 import com.benix22.parrilla.player.PictureInPicture
@@ -44,7 +47,9 @@ import com.benix22.parrilla.player.SleepTimer
 import com.benix22.parrilla.player.TrackMenu
 import com.benix22.parrilla.player.timeText
 import com.benix22.parrilla.settings.SettingsScreen
+import com.benix22.parrilla.ui.Form
 import com.benix22.parrilla.ui.Overlays
+import com.benix22.parrilla.ui.ScreenMode
 import java.util.concurrent.Executors
 
 /** Monta las piezas y decide qué pantalla se ve en cada momento. La lógica vive en cada paquete. */
@@ -55,6 +60,8 @@ class MainActivity : AppCompatActivity(),
     private val io = Executors.newSingleThreadExecutor()
     private val session = PlaybackSession()
 
+    private lateinit var form: Form
+    private lateinit var screenMode: ScreenMode
     private lateinit var repo: PlaylistRepo
     private lateinit var library: Library
     private lateinit var overlays: Overlays
@@ -94,7 +101,12 @@ class MainActivity : AppCompatActivity(),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        form = Form.of(this)
+        screenMode = ScreenMode(this, form)
+        screenMode.menu()
         setContentView(R.layout.activity_main)
+        inflate(R.id.menuStub, form.menu)
+        inflate(R.id.detailStub, form.detail)
         val prefs = Prefs(this)
         repo = PlaylistRepo(this, prefs)
         build(prefs)
@@ -110,6 +122,12 @@ class MainActivity : AppCompatActivity(),
         }
         panel.render()
         if (repo.hasSource()) browser.start() else openSetup()
+    }
+
+    private fun inflate(stub: Int, layout: Int) {
+        val s = findViewById<ViewStub>(stub)
+        s.layoutResource = layout
+        s.inflate()
     }
 
     private fun build(prefs: Prefs) {
@@ -129,8 +147,11 @@ class MainActivity : AppCompatActivity(),
             prefs, library::isFav, { library.continueWatching(it, Catalog.CONT) }, repo::xtreamMode
         )
         search = CatalogSearch(ui, catalog) { browser.applyFilter() }
-        panel = CatalogPanel(this, ui, catalog, search, epg, overlays, library::isFav, { session.current?.url }, this)
-        menu = MenuScreen(this, overlays, repo::xtreamMode, { go(it) }, { closeMenu() })
+        panel = CatalogPanel(this, ui, catalog, search, epg, overlays, library::isFav, { session.current?.url }, form, this)
+        val nav = if (form.isPhone) BottomBar(this, { go(it) }, { closeMenu() })
+        else Sidebar(this, { go(it) }, { closeMenu() })
+        if (form.isPhone) MoreScreen(this) { go(it) }
+        menu = MenuScreen(this, overlays, nav, repo::xtreamMode)
         browser = CatalogController(
             ui, io, repo, library, catalog, search, panel, overlays,
             onViewChanged = { menu.show(if (menu.current.isCatalog) catalogDestination() else menu.current) },
@@ -166,7 +187,7 @@ class MainActivity : AppCompatActivity(),
 
         detail = DetailScreen(this, ui, io, repo, library, this)
         home = HomeScreen(this, ui, io, repo, library, { catalog.live }, this)
-        history = HistoryScreen(this, library, repo::xtreamMode) { onPlaySaved(it) }
+        history = HistoryScreen(this, library, form.historyItem, repo::xtreamMode) { onPlaySaved(it) }
         settings = SettingsScreen(this, prefs, engine) { browser.reload() }
         remote = RemoteControl(AppActions(catalog, browser, panel, menu, detail, playback, bar, dialer, this))
     }
@@ -249,6 +270,7 @@ class MainActivity : AppCompatActivity(),
     }
 
     private fun uncoverMenu(dest: Destination) {
+        screenMode.menu()
         overlays.hideSplash()
         bar.hide()
         playback.saveProgress()
@@ -259,6 +281,7 @@ class MainActivity : AppCompatActivity(),
     private fun closeMenu() {
         panel.hideKeyboard()
         menu.close()
+        if (session.current != null) screenMode.video()
     }
 
     /** Desde la reproducción: si es un capítulo, vuelve a la ficha de su serie; si no, a la lista. */
@@ -307,17 +330,23 @@ class MainActivity : AppCompatActivity(),
 
     override fun onGoLive() = go(Destination.LIVE)
 
+    override fun onSearch() {
+        go(Destination.LIVE)
+        panel.focusSearch()
+    }
+
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         when {
             detail.visible -> detail.hide()
             menu.visible && session.current != null -> closeMenu()
+            menu.visible && form.isPhone && menu.current.inMore -> go(Destination.MORE)
             menu.visible && menu.current != Destination.HOME && (home.hasContent() || !menu.current.isCatalog) ->
                 go(Destination.HOME)
             menu.visible -> confirmExit()
             bar.visible -> bar.hide()
-            session.isVod -> {
-                // Atrás durante una película o serie: para y vuelve adonde se eligió.
+            // Atrás viendo algo: para y vuelve adonde se eligió. En la tele, con un canal, pregunta si salir.
+            session.isVod || (form.isPhone && session.current != null) -> {
                 val series = session.currentSeries
                 playback.stop()
                 origin?.takeIf { !it.isCatalog }?.let { openMenu(it) } ?: openPanel()
@@ -395,9 +424,6 @@ class MainActivity : AppCompatActivity(),
 
     // ---------------------------------------------------------------- ventana flotante
 
-    private fun isTv(): Boolean =
-        (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-
     private fun enterPip() {
         if (!pip.supported || session.current == null) return
         bar.hide()
@@ -407,7 +433,7 @@ class MainActivity : AppCompatActivity(),
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (session.current != null && !isTv()) enterPip()
+        if (session.current != null && form != Form.TV) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

@@ -58,7 +58,7 @@ class AppActions(
 
     override fun menuKeyInMenu() {
         val pos = panel.focusedChannel()
-        if (pos >= 0) browser.toggleFav(pos) else menu.focusSidebar()
+        if (pos >= 0) browser.toggleFav(pos) else menu.focusNav()
     }
 
     override fun openPlayingList() = nav.openPlayingList()

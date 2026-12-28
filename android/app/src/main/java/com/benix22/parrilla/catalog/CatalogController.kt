@@ -41,6 +41,7 @@ class CatalogController(
 
     /** Se cambió la configuración: se descarta lo que pueda ser de otra cuenta. */
     fun reset() {
+        repo.adoptXtreamFromList()
         repo.clearVodCache()
         catalog.clearVod()
         clearSearch()

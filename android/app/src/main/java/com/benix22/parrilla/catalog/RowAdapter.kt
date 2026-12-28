@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 
 /** Lista de filas de texto que se rellena bajo demanda (hay listas con miles de canales). */
 class RowAdapter(
+    private val itemLayout: Int,
     private val onClick: (Int) -> Unit,
     private val onLong: (Int) -> Unit
 ) : RecyclerView.Adapter<RowAdapter.VH>() {
@@ -26,7 +27,7 @@ class RowAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        return VH(LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false))
+        return VH(LayoutInflater.from(parent.context).inflate(itemLayout, parent, false))
     }
 
     override fun getItemCount(): Int = size

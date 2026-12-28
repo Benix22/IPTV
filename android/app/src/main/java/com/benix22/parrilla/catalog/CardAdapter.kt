@@ -30,6 +30,9 @@ class CardAdapter(
     var size = 0
     var selected = -1
     var poster = true
+
+    /** Ancho de la tarjeta en píxeles; la altura guarda la proporción. */
+    var cardWidth = 0
     var title: (Int) -> String = { "" }
     var logo: (Int) -> String = { "" }
     var fav: (Int) -> Boolean = { false }
@@ -53,8 +56,8 @@ class CardAdapter(
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val d = h.itemView.resources.displayMetrics.density
-        val w = ((if (poster) POSTER_W else WIDE_W) * d).toInt()
-        val ht = ((if (poster) POSTER_H else WIDE_H) * d).toInt()
+        val w = cardWidth
+        val ht = if (poster) w * POSTER_H / POSTER_W else (WIDE_H * d).toInt()
         val lp = h.frame.layoutParams
         if (lp.width != w || lp.height != ht) {
             lp.width = w

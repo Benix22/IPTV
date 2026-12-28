@@ -67,32 +67,10 @@
             android:indeterminateTint="@color/accent" />
     </LinearLayout>
 
-    <FrameLayout
-        android:id="@+id/panel"
+    <ViewStub
+        android:id="@+id/menuStub"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/panel_bg"
-        android:clickable="true"
-        android:focusable="false"
-        android:visibility="gone">
-
-        <FrameLayout
-            android:id="@+id/content"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginStart="@dimen/sidebar_closed">
-
-            <include layout="@layout/view_home" />
-
-            <include layout="@layout/view_catalog" />
-
-            <include layout="@layout/view_history" />
-
-            <include layout="@layout/view_settings" />
-        </FrameLayout>
-
-        <include layout="@layout/view_sidebar" />
-    </FrameLayout>
+        android:layout_height="match_parent" />
 
     <LinearLayout
         android:id="@+id/playBar"
@@ -303,130 +281,10 @@
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/detail"
+    <ViewStub
+        android:id="@+id/detailStub"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/overlay"
-        android:clickable="true"
-        android:orientation="horizontal"
-        android:padding="24dp"
-        android:visibility="gone">
-
-        <ImageView
-            android:id="@+id/dPoster"
-            android:layout_width="150dp"
-            android:layout_height="225dp"
-            android:background="@drawable/thumb_bg"
-            android:contentDescription="Carátula"
-            android:scaleType="centerCrop" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="20dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/dTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/text"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/dMeta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/accent"
-                android:textSize="13sp" />
-
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="10dp"
-                android:layout_weight="1"
-                android:focusable="false"
-                android:scrollbars="none">
-
-                <TextView
-                    android:id="@+id/dPlot"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:lineSpacingMultiplier="1.15"
-                    android:textColor="@color/text"
-                    android:textSize="14sp" />
-            </ScrollView>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/dPlay"
-                    style="@style/Btn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="▶ Reproducir" />
-
-                <Button
-                    android:id="@+id/dRestart"
-                    style="@style/Btn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="↺ Desde el principio"
-                    android:visibility="gone" />
-
-                <Button
-                    android:id="@+id/dFav"
-                    style="@style/Btn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="☆ Favorito" />
-
-                <Button
-                    android:id="@+id/dClose"
-                    style="@style/Btn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="✕" />
-            </LinearLayout>
-
-            <HorizontalScrollView
-                android:id="@+id/dTabsScroll"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:fadeScrollbars="false"
-                android:scrollbars="none"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:id="@+id/dTabs"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/dEps"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:clipToPadding="false"
-                android:visibility="gone" />
-        </LinearLayout>
-    </LinearLayout>
+        android:layout_height="match_parent" />
 
     <TextView
         android:id="@+id/focusLabel"

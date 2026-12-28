@@ -14,13 +14,13 @@ class Sidebar(
     activity: Activity,
     private val onSelect: (Destination) -> Unit,
     onBackToVideo: () -> Unit
-) {
+) : NavBar {
     private val bar: View = activity.findViewById(R.id.sidebar)
     private val content: View = activity.findViewById(R.id.content)
     private val box: LinearLayout = activity.findViewById(R.id.navItems)
     private val closedW = activity.resources.getDimensionPixelSize(R.dimen.sidebar_closed)
     private val openW = activity.resources.getDimensionPixelSize(R.dimen.sidebar_open)
-    private val items: Map<Destination, View> = Destination.values().associateWith { d ->
+    private val items: Map<Destination, View> = Destination.values().filter { it != Destination.MORE }.associateWith { d ->
         addItem(activity, d.id, d.label, d.icon) { onSelect(d) }
     }
     private val backToVideo = addItem(activity, R.id.btnClose, "Volver al vídeo", R.drawable.ic_play, onBackToVideo)
@@ -28,7 +28,7 @@ class Sidebar(
     private var expanded = false
     private var animator: ValueAnimator? = null
 
-    var current = Destination.HOME
+    override var current = Destination.HOME
         private set
 
     init {
@@ -55,11 +55,11 @@ class Sidebar(
     }
 
     /** Películas y series solo aparecen si el acceso las tiene. */
-    fun render(selected: Destination, hasVod: Boolean, playing: Boolean) {
+    override fun render(selected: Destination, hasVod: Boolean, playing: Boolean) {
         current = selected
         for ((d, v) in items) {
             v.isSelected = d == selected
-            show(v, hasVod || (d != Destination.MOVIES && d != Destination.SERIES))
+            show(v, hasVod || !d.needsVod)
         }
         show(backToVideo, playing)
         // Arriba y abajo recorren solo las opciones visibles.
@@ -70,7 +70,7 @@ class Sidebar(
         }
     }
 
-    fun focus() {
+    override fun focus() {
         items.getValue(current).requestFocus()
     }
 

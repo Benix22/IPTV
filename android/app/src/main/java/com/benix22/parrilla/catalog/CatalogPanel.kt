@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.benix22.parrilla.R
 import com.benix22.parrilla.data.Section
 import com.benix22.parrilla.player.EpgGuide
+import com.benix22.parrilla.ui.Form
 import com.benix22.parrilla.ui.Overlays
 
 /** Rejilla con categorías, buscador y guía. Pinta el catálogo; no decide nada. */
@@ -27,6 +28,7 @@ class CatalogPanel(
     private val overlays: Overlays,
     private val isFav: (String) -> Boolean,
     private val currentUrl: () -> String?,
+    private val form: Form,
     private val events: Events
 ) {
     interface Events {
@@ -43,14 +45,14 @@ class CatalogPanel(
     private val info: TextView = view(R.id.info)
     private val epgLine: TextView = view(R.id.epgLine)
     private val searchBox: EditText = view(R.id.searchBox)
-    private val groupAdapter = RowAdapter(onClick = events::onGroup, onLong = events::onGroupLong)
+    private val groupAdapter = RowAdapter(form.groupItem, onClick = events::onGroup, onLong = events::onGroupLong)
     private val channelAdapter = CardAdapter(onClick = events::onChannel, onLong = events::onChannelLong)
 
     private var muteSearch = false
     private var epgPos = -1
     private val epgTask = Runnable { loadEpg() }
 
-    private val hasEpg: Boolean get() = catalog.section == Section.LIVE && catalog.sections.size > 1
+    private val hasEpg: Boolean get() = !form.isPhone && catalog.section == Section.LIVE && catalog.sections.size > 1
 
     init {
         view<View>(R.id.btnOrganize).setOnClickListener { events.onOrganize() }
@@ -66,7 +68,9 @@ class CatalogPanel(
         groupAdapter.label = { i -> catalog.groups[i] }
         groupAdapter.count = { i -> catalog.countOf(i) }
         groupAdapter.onFocusItem = { v, f -> overlays.focusLabel(v, f) }
-        groupList.layoutManager = LinearLayoutManager(activity)
+        groupList.layoutManager = LinearLayoutManager(
+            activity, if (form.isPhone) RecyclerView.HORIZONTAL else RecyclerView.VERTICAL, false
+        )
         groupList.adapter = groupAdapter
 
         channelAdapter.title = { i -> catalog.shown[i].name }
@@ -92,7 +96,7 @@ class CatalogPanel(
         channelAdapter.poster = poster
         epgLine.text = ""
         epgLine.visibility = if (hasEpg) View.INVISIBLE else View.GONE
-        (channelList.layoutManager as GridLayoutManager).spanCount = spanFor(poster)
+        layoutCards(poster)
         renderInfo()
         searchBox.hint = "Buscar en " + catalog.section.noun
         channelAdapter.size = catalog.shown.size
@@ -126,11 +130,21 @@ class CatalogPanel(
         info.text = "$head$where  ·  $n"
     }
 
-    private fun spanFor(poster: Boolean): Int {
+    /** En la tele caben las que quepan a su tamaño; en el móvil son siempre tres y se ajusta el ancho. */
+    private fun layoutCards(poster: Boolean) {
         val m = activity.resources.displayMetrics
-        val avail = m.widthPixels - (72 + 20 + 180 + 20 + 8) * m.density
-        val cell = ((if (poster) CardAdapter.POSTER_W else CardAdapter.WIDE_W) + 16) * m.density
-        return (avail / cell).toInt().coerceAtLeast(2)
+        val gap = 16 * m.density
+        val natural = (if (poster) CardAdapter.POSTER_W else CardAdapter.WIDE_W) * m.density
+        val grid = channelList.layoutManager as GridLayoutManager
+        if (form.isPhone) {
+            val screenW = minOf(m.widthPixels, m.heightPixels)
+            grid.spanCount = PHONE_COLUMNS
+            channelAdapter.cardWidth = ((screenW - 30 * m.density) / PHONE_COLUMNS - gap).toInt()
+        } else {
+            val avail = maxOf(m.widthPixels, m.heightPixels) - (72 + 20 + 180 + 20 + 8) * m.density
+            grid.spanCount = (avail / (natural + gap)).toInt().coerceAtLeast(2)
+            channelAdapter.cardWidth = natural.toInt()
+        }
     }
 
     private fun loadEpg() {
@@ -161,6 +175,7 @@ class CatalogPanel(
     fun focusChannel(pos: Int) {
         if (catalog.shown.isEmpty()) return
         channelList.scrollToPosition(pos)
+        groupList.scrollToPosition(catalog.groupIndex)
         channelList.postDelayed({
             if (!screen.isShown) return@postDelayed
             val holder = channelList.findViewHolderForAdapterPosition(pos)
@@ -193,4 +208,8 @@ class CatalogPanel(
     private fun keyboard() = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     private fun <T : View> view(id: Int): T = activity.findViewById(id)
+
+    private companion object {
+        const val PHONE_COLUMNS = 3
+    }
 }

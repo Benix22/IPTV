@@ -35,6 +35,7 @@ class HomeScreen(
         fun onPlaySaved(item: HistoryItem)
         fun onInfo(ch: Channel)
         fun onGoLive()
+        fun onSearch()
     }
 
     private val screen: View = view(R.id.home)
@@ -49,6 +50,9 @@ class HomeScreen(
 
     init {
         view<View>(R.id.homeGoLive).setOnClickListener { events.onGoLive() }
+        // Solo está en el móvil; en la tele el buscador es una tecla del mando.
+        activity.findViewById<View?>(R.id.homeSearch)?.setOnClickListener { events.onSearch() }
+        hero.clipToOutline = true
     }
 
     fun hasContent(): Boolean =

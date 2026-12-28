@@ -9,6 +9,7 @@
     <item name="btnHistory" type="id" />
     <item name="btnLists" type="id" />
     <item name="btnSettings" type="id" />
+    <item name="btnMore" type="id" />
     <item name="btnClose" type="id" />
     <item name="homeCont" type="id" />
     <item name="homeFavs" type="id" />

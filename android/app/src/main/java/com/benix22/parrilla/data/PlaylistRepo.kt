@@ -40,6 +40,25 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
     private fun hasXtream(): Boolean =
         prefs.xtreamServer.isNotBlank() && prefs.xtreamUser.isNotBlank() && prefs.xtreamPass.isNotBlank()
 
+    /**
+     * Si la lista es un enlace de Xtream (get.php?username=…&password=…), usa esas credenciales como acceso
+     * Xtream para tener también películas y series.
+     */
+    fun adoptXtreamFromList() {
+        if (hasXtream() || prefs.serverUrl.isNotBlank()) return
+        val link = prefs.listUrl.trim()
+        if (!link.contains("get.php")) return
+        val u = Uri.parse(link)
+        val user = u.getQueryParameter("username").orEmpty()
+        val pass = u.getQueryParameter("password").orEmpty()
+        val host = u.host.orEmpty()
+        if (user.isBlank() || pass.isBlank() || host.isBlank()) return
+        prefs.xtreamServer = u.scheme + "://" + host + (if (u.port != -1) ":" + u.port else "")
+        prefs.xtreamUser = user
+        prefs.xtreamPass = pass
+        prefs.listUrl = ""
+    }
+
     /** Películas y series solo existen con acceso Xtream (y sin servidor Parrilla, que tiene prioridad). */
     fun xtreamMode(): Boolean = prefs.serverUrl.isBlank() && hasXtream()
 

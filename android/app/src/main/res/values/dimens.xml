@@ -21,6 +21,8 @@
 
     <!-- Tamaños táctiles y de TV -->
     <dimen name="touch_min">48dp</dimen>
+    <!-- Márgenes de la configuración: amplios en la tele, justos en el móvil -->
+    <dimen name="setup_margin">20dp</dimen>
     <dimen name="sidebar_closed">72dp</dimen>
     <dimen name="sidebar_open">208dp</dimen>
 

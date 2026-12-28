@@ -6,24 +6,23 @@ import android.view.ViewGroup
 import com.benix22.parrilla.R
 import com.benix22.parrilla.ui.Overlays
 
-/** El menú entero: barra lateral y la pantalla elegida. Solo enseña y esconde; no decide. */
+/** El menú entero: la barra de navegación y la pantalla elegida. Solo enseña y esconde; no decide. */
 class MenuScreen(
     private val activity: Activity,
     private val overlays: Overlays,
-    private val hasVod: () -> Boolean,
-    onSelect: (Destination) -> Unit,
-    onBackToVideo: () -> Unit
+    private val nav: NavBar,
+    private val hasVod: () -> Boolean
 ) {
     private val panel: ViewGroup = activity.findViewById(R.id.panel)
     private val home: View = activity.findViewById(R.id.home)
     private val catalog: View = activity.findViewById(R.id.catalog)
     private val history: View = activity.findViewById(R.id.history)
     private val settings: View = activity.findViewById(R.id.settings)
-    private val sidebar = Sidebar(activity, onSelect, onBackToVideo)
+    private val more: View? = activity.findViewById(R.id.more)
     private var playing = false
     private var focusBefore: View? = null
 
-    val current: Destination get() = sidebar.current
+    val current: Destination get() = nav.current
     var visible = false
         private set
 
@@ -42,7 +41,8 @@ class MenuScreen(
         shown(catalog, dest.isCatalog)
         shown(history, dest == Destination.HISTORY)
         shown(settings, dest == Destination.SETTINGS)
-        sidebar.render(dest, hasVod(), playing)
+        more?.let { shown(it, dest == Destination.MORE) }
+        nav.render(dest, hasVod(), playing)
     }
 
     fun close() {
@@ -51,7 +51,7 @@ class MenuScreen(
         visible = false
     }
 
-    fun focusSidebar() = sidebar.focus()
+    fun focusNav() = nav.focus()
 
     /** Mientras la ficha está encima, el mando no debe poder bajar al menú. */
     fun blockFocus() {

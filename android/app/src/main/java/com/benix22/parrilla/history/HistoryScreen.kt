@@ -26,6 +26,7 @@ import com.benix22.parrilla.ui.setMark
 class HistoryScreen(
     private val activity: Activity,
     private val library: Library,
+    private val itemLayout: Int,
     private val hasVod: () -> Boolean,
     private val onOpen: (HistoryItem) -> Unit
 ) {
@@ -127,7 +128,7 @@ class HistoryScreen(
 
     private inner class Adapter : RecyclerView.Adapter<VH>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_history, parent, false))
+            VH(LayoutInflater.from(parent.context).inflate(itemLayout, parent, false))
 
         override fun getItemCount() = items.size
 
