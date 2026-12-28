@@ -2,6 +2,7 @@ package com.benix22.parrilla.data
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 
 const val DEFAULT_UA = "VLC/3.0.20 LibVLC/3.0.20"
 
@@ -26,11 +27,9 @@ class Progress(
     val section: String,
     val pos: Long,
     val dur: Long,
-    val ts: Long
+    val ts: Long,
+    val series: SeriesRef? = null
 )
-
-/** Elemento visto hace poco (canal, película o serie). grp evita repetir una serie por episodio. */
-class Recent(val url: String, val name: String, val logo: String, val grp: String)
 
 /** Lo que el catálogo necesita recordar. Separado de Prefs para poder probarlo sin Android. */
 interface CatalogSettings {
@@ -119,7 +118,7 @@ class Prefs(context: Context) : CatalogSettings {
                 out.add(
                     Progress(
                         o.getString("u"), o.optString("n"), o.optString("l"), o.optString("s"),
-                        o.optLong("p"), o.optLong("d"), o.optLong("t")
+                        o.optLong("p"), o.optLong("d"), o.optLong("t"), readSeries(o)
                     )
                 )
             }
@@ -133,8 +132,8 @@ class Prefs(context: Context) : CatalogSettings {
         val a = JSONArray()
         for (p in list.sortedByDescending { it.ts }.take(60)) {
             a.put(
-                org.json.JSONObject().put("u", p.url).put("n", p.name).put("l", p.logo)
-                    .put("s", p.section).put("p", p.pos).put("d", p.dur).put("t", p.ts)
+                JSONObject().put("u", p.url).put("n", p.name).put("l", p.logo)
+                    .put("s", p.section).put("p", p.pos).put("d", p.dur).put("t", p.ts).putSeries(p.series)
             )
         }
         put("progress", a.toString())
@@ -161,13 +160,26 @@ class Prefs(context: Context) : CatalogSettings {
         }
     }
 
-    fun recents(key: String): List<Recent> {
-        val out = ArrayList<Recent>()
+    fun clearProgress() = put("progress", "[]")
+
+    private fun readSeries(o: JSONObject): SeriesRef? =
+        o.optString("su").takeIf { it.isNotEmpty() }?.let { SeriesRef(o.optString("sn"), it) }
+
+    private fun JSONObject.putSeries(s: SeriesRef?): JSONObject =
+        if (s == null) this else put("sn", s.name).put("su", s.url)
+
+    private fun readHistory(key: String, section: Section?): List<HistoryItem> {
+        val out = ArrayList<HistoryItem>()
         try {
-            val a = JSONArray(str("recent_$key", "[]"))
+            val a = JSONArray(str(key, "[]"))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                out.add(Recent(o.getString("u"), o.optString("n"), o.optString("l"), o.optString("g")))
+                val sec = section ?: Section.values().first { it.key == o.getString("s") }
+                out.add(
+                    HistoryItem(
+                        o.getString("u"), o.optString("n"), o.optString("l"), sec, readSeries(o), o.optLong("t")
+                    )
+                )
             }
         } catch (e: Exception) {
             // datos no válidos: se empieza de cero
@@ -175,14 +187,20 @@ class Prefs(context: Context) : CatalogSettings {
         return out
     }
 
-    fun addRecent(key: String, r: Recent) {
-        val g = r.grp.ifEmpty { r.url }
-        val list = listOf(r) + recents(key).filter { it.grp.ifEmpty { it.url } != g }
+    /** Lo visto, de más a menos reciente. La primera vez parte de los «recientes» de versiones anteriores. */
+    fun loadHistory(): List<HistoryItem> =
+        if (sp.contains("history")) readHistory("history", null)
+        else Section.values().flatMap { readHistory("recent_" + it.key, it) }
+
+    fun saveHistory(list: List<HistoryItem>) {
         val a = JSONArray()
-        for (x in list.take(12)) {
-            a.put(org.json.JSONObject().put("u", x.url).put("n", x.name).put("l", x.logo).put("g", x.grp))
+        for (x in list) {
+            a.put(
+                JSONObject().put("u", x.url).put("n", x.name).put("l", x.logo)
+                    .put("s", x.section.key).put("t", x.at).putSeries(x.series)
+            )
         }
-        put("recent_$key", a.toString())
+        put("history", a.toString())
     }
 
     fun loadFavs(): MutableSet<String> = parseFavs(str("favs"))

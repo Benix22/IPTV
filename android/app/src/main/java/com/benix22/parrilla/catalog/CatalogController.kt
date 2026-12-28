@@ -19,6 +19,7 @@ class CatalogController(
     private val search: CatalogSearch,
     private val panel: CatalogPanel,
     private val overlays: Overlays,
+    private val onViewChanged: () -> Unit,
     private val onLiveReady: () -> Unit
 ) {
     /** Cada cambio de vista lo aumenta: así una descarga lenta no pisa lo que se abrió después. */
@@ -45,12 +46,19 @@ class CatalogController(
         clearSearch()
         catalog.section = Section.LIVE
         catalog.favView = false
-        panel.renderRail()
+        onViewChanged()
         refresh(false)
     }
 
+    /** Desde Ajustes: descarga todo otra vez. Películas y series se piden al abrirlas. */
+    fun reload() {
+        repo.clearVodCache()
+        catalog.clearVod()
+        refresh(false) { overlays.osd("Listas actualizadas") }
+    }
+
     /** Descarga de nuevo los canales en directo. */
-    private fun refresh(silent: Boolean) {
+    private fun refresh(silent: Boolean, onDone: () -> Unit = {}) {
         if (!silent) overlays.status("Descargando lista…")
         io.execute {
             try {
@@ -59,7 +67,8 @@ class CatalogController(
                 ui.post {
                     loaded.favs?.let { library.replaceFavs(it) }
                     setLive(list)
-                    panel.renderRail()
+                    onViewChanged()
+                    onDone()
                 }
             } catch (e: Exception) {
                 ui.post {
@@ -101,7 +110,7 @@ class CatalogController(
         clearSearch()
         catalog.favView = false
         catalog.section = sec
-        panel.renderRail()
+        onViewChanged()
         val mine = ++token
         val known = catalog.cached(sec)
         if (known != null) {
@@ -115,7 +124,7 @@ class CatalogController(
         overlays.status("Cargando ${sec.noun}…\nLa primera vez puede tardar un poco.")
         loadVod(sec, mine) { e ->
             catalog.section = Section.LIVE
-            panel.renderRail()
+            onViewChanged()
             showList(catalog.live)
             overlays.status("No se pudieron cargar las ${sec.noun}\n${reason(e)}", 5000)
         }
@@ -129,7 +138,7 @@ class CatalogController(
 
     private fun openFavSection(sec: Section) {
         catalog.section = sec
-        panel.renderRail()
+        onViewChanged()
         val mine = ++token
         val known = catalog.cached(sec)
         showList(known ?: emptyList())
@@ -162,7 +171,7 @@ class CatalogController(
         token++
         catalog.section = sec
         catalog.favView = false
-        panel.renderRail()
+        onViewChanged()
         val known = catalog.cached(sec)
         if (known != null) {
             showList(known)

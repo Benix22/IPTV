@@ -19,14 +19,20 @@ import com.benix22.parrilla.catalog.CatalogPanel
 import com.benix22.parrilla.catalog.CatalogSearch
 import com.benix22.parrilla.catalog.OrganizeMenu
 import com.benix22.parrilla.data.Channel
+import com.benix22.parrilla.data.HistoryItem
 import com.benix22.parrilla.data.Library
 import com.benix22.parrilla.data.PlaylistRepo
 import com.benix22.parrilla.data.Prefs
 import com.benix22.parrilla.data.Section
-import com.benix22.parrilla.data.isSeries
+import com.benix22.parrilla.data.SeriesRef
+import com.benix22.parrilla.data.SERIES_SCHEME
 import com.benix22.parrilla.detail.DetailScreen
+import com.benix22.parrilla.history.HistoryScreen
 import com.benix22.parrilla.home.HomeScreen
+import com.benix22.parrilla.input.AppActions
 import com.benix22.parrilla.input.RemoteControl
+import com.benix22.parrilla.nav.Destination
+import com.benix22.parrilla.nav.MenuScreen
 import com.benix22.parrilla.player.ChannelDialer
 import com.benix22.parrilla.player.EpgGuide
 import com.benix22.parrilla.player.PictureInPicture
@@ -37,17 +43,19 @@ import com.benix22.parrilla.player.PlayerEngine
 import com.benix22.parrilla.player.SleepTimer
 import com.benix22.parrilla.player.TrackMenu
 import com.benix22.parrilla.player.timeText
+import com.benix22.parrilla.settings.SettingsScreen
 import com.benix22.parrilla.ui.Overlays
 import java.util.concurrent.Executors
 
 /** Monta las piezas y decide qué pantalla se ve en cada momento. La lógica vive en cada paquete. */
-class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Events, RemoteControl.Actions {
+class MainActivity : AppCompatActivity(),
+    CatalogPanel.Events, DetailScreen.Events, HomeScreen.Events, AppActions.Navigator {
 
     private val ui = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val session = PlaybackSession()
-    private val remote = RemoteControl(this)
 
+    private lateinit var repo: PlaylistRepo
     private lateinit var library: Library
     private lateinit var overlays: Overlays
     private lateinit var epg: EpgGuide
@@ -60,18 +68,24 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
     private lateinit var engine: PlayerEngine
     private lateinit var tracks: TrackMenu
     private lateinit var bar: PlayerBar
-    private lateinit var dialer: ChannelDialer
     private lateinit var pip: PictureInPicture
     private lateinit var detail: DetailScreen
+    private lateinit var menu: MenuScreen
+    private lateinit var remote: RemoteControl
     private lateinit var home: HomeScreen
+    private lateinit var history: HistoryScreen
+    private lateinit var settings: SettingsScreen
 
-    /** El inicio solo sale solo una vez, al arrancar. */
-    private var homeOffered = false
+    /** El menú solo se abre solo una vez, al arrancar. */
+    private var menuOffered = false
+
+    /** Pantalla desde la que se empezó a reproducir, para volver a ella. */
+    private var origin: Destination? = null
 
     private val setupLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
-                homeOffered = true
+                menuOffered = session.current != null
                 browser.reset()
             }
         }
@@ -82,24 +96,23 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         val prefs = Prefs(this)
-        val repo = PlaylistRepo(this, prefs)
-        build(prefs, repo)
+        repo = PlaylistRepo(this, prefs)
+        build(prefs)
 
         // Control táctil (móvil o tableta): tocar la pantalla abre o cierra el menú.
         findViewById<View>(R.id.root).setOnClickListener {
             when {
-                panel.visible -> panel.close()
+                menu.visible -> if (session.current != null) closeMenu()
                 catalog.isEmpty -> openSetup()
                 session.current != null -> if (bar.visible) bar.hide() else bar.show()
                 else -> openPanel()
             }
         }
-        panel.renderRail()
         panel.render()
         if (repo.hasSource()) browser.start() else openSetup()
     }
 
-    private fun build(prefs: Prefs, repo: PlaylistRepo) {
+    private fun build(prefs: Prefs) {
         overlays = Overlays(this, ui)
         epg = EpgGuide(repo, ui)
         library = Library(prefs) { favs ->
@@ -117,9 +130,12 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
         )
         search = CatalogSearch(ui, catalog) { browser.applyFilter() }
         panel = CatalogPanel(this, ui, catalog, search, epg, overlays, library::isFav, { session.current?.url }, this)
-        browser = CatalogController(ui, io, repo, library, catalog, search, panel, overlays) {
-            if (session.current == null && !homeOffered) showHome()
-        }
+        menu = MenuScreen(this, overlays, repo::xtreamMode, { go(it) }, { closeMenu() })
+        browser = CatalogController(
+            ui, io, repo, library, catalog, search, panel, overlays,
+            onViewChanged = { menu.show(if (menu.current.isCatalog) catalogDestination() else menu.current) },
+            onLiveReady = { offerMenu() }
+        )
         organize = OrganizeMenu(
             this, catalog, prefs, overlays,
             onSorted = { browser.applyFilter(); panel.focusChannel(0) },
@@ -143,13 +159,16 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
             this, ui, engine, playback, epg, sleep, tracks, pip, overlays,
             onList = { openPlayingList() }, onPip = { enterPip() }
         )
-        dialer = ChannelDialer(ui, overlays) { n ->
+        val dialer = ChannelDialer(ui, overlays) { n ->
             val ch = catalog.live.getOrNull(n - 1)
             if (ch == null) overlays.osd("No existe el canal $n") else playback.play(ch, Section.LIVE)
         }
 
         detail = DetailScreen(this, ui, io, repo, library, this)
-        home = HomeScreen(this, library, { catalog.sections }, { sec, ch -> openFromHome(sec, ch) }, { openPanel() })
+        home = HomeScreen(this, ui, io, repo, library, { catalog.live }, this)
+        history = HistoryScreen(this, library, repo::xtreamMode) { onPlaySaved(it) }
+        settings = SettingsScreen(this, prefs, engine) { browser.reload() }
+        remote = RemoteControl(AppActions(catalog, browser, panel, menu, detail, playback, bar, dialer, this))
     }
 
     override fun onStart() {
@@ -180,26 +199,66 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
 
     // ---------------------------------------------------------------- navegación entre pantallas
 
-    private fun openSetup() {
+    override fun openSetup() {
         overlays.hideSplash()
-        panel.close()
         setupLauncher.launch(Intent(this, SetupActivity::class.java))
     }
 
-    private fun showHome() {
-        homeOffered = true
-        overlays.hideSplash()
-        if (!home.show()) openPanel()
+    /** Al arrancar: el inicio si hay algo que enseñar; si no, los canales. */
+    private fun offerMenu() {
+        if (session.current != null || menuOffered) return
+        menuOffered = true
+        if (home.hasContent()) openMenu(Destination.HOME) else openPanel()
     }
 
-    private fun openPanel() {
+    private fun catalogDestination(): Destination =
+        if (catalog.favView) Destination.FAVS else Destination.of(catalog.section)
+
+    /** Se eligió una opción de la barra lateral. */
+    private fun go(dest: Destination) {
+        panel.hideKeyboard()
+        if (dest == Destination.LISTS) {
+            openSetup()
+            return
+        }
+        menu.show(dest)
+        fill(dest)
+    }
+
+    private fun fill(dest: Destination) {
+        when (dest) {
+            Destination.HOME -> home.open()
+            Destination.HISTORY -> history.open()
+            Destination.SETTINGS -> settings.open()
+            Destination.FAVS -> browser.openFavs()
+            else -> dest.section?.let { browser.openSection(it) }
+        }
+    }
+
+    /** Muestra el menú en una pantalla que no es la rejilla. */
+    private fun openMenu(dest: Destination) {
+        uncoverMenu(dest)
+        fill(dest)
+    }
+
+    /** Muestra la rejilla tal como estaba, con el foco en lo que se reproduce. */
+    override fun openPanel() {
+        browser.syncTo(session.current?.url, session.section)
+        uncoverMenu(catalogDestination())
+        panel.focusPlaying()
+    }
+
+    private fun uncoverMenu(dest: Destination) {
         overlays.hideSplash()
-        home.hide()
         bar.hide()
         playback.saveProgress()
-        browser.syncTo(session.current?.url, session.section)
         val playing = session.current != null
-        panel.open(playing, overVideo = playing && !session.isVod)
+        menu.open(dest, playing, overVideo = playing && !session.isVod)
+    }
+
+    private fun closeMenu() {
+        panel.hideKeyboard()
+        menu.close()
     }
 
     /** Desde la reproducción: si es un capítulo, vuelve a la ficha de su serie; si no, a la lista. */
@@ -209,49 +268,74 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
         series?.let { detail.show(it) }
     }
 
-    private fun openFromHome(sec: Section, ch: Channel) {
-        home.hide()
-        browser.prepareSection(sec)
-        playFrom(ch, sec, if (sec == Section.LIVE) 0L else library.resumePos(ch.url))
-    }
-
     private fun playFrom(ch: Channel, sec: Section, startMs: Long) {
+        if (menu.visible) origin = menu.current
         playback.play(ch, sec, startMs)
-        panel.close()
+        closeMenu()
         if (startMs > 0) overlays.osd("Reanudando en " + timeText(startMs))
         browser.leaveSearch()
     }
+
+    /** Reproduce algo guardado. Si es un capítulo, recupera su serie para poder pasar al siguiente. */
+    private fun playSaved(ch: Channel, sec: Section, series: SeriesRef?) {
+        val start = if (sec == Section.LIVE) 0L else library.resumePos(ch.url)
+        if (series == null) {
+            playFrom(ch, sec, start)
+            return
+        }
+        val ep = ch.copy(name = ch.name.removePrefix(series.name + " · "))
+        session.setEpisodes(Channel(series.name, "", ch.logo, series.url), listOf(ep))
+        playFrom(ep, sec, start)
+        io.execute {
+            try {
+                val all = repo.loadEpisodes(series.url.removePrefix(SERIES_SCHEME))
+                ui.post { session.completeEpisodes(series.url, all) }
+            } catch (e: Exception) {
+                // sin red: se ve el capítulo, pero sin anterior ni siguiente
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- inicio e historial
+
+    override fun onPlaySaved(item: HistoryItem) {
+        browser.prepareSection(item.section)
+        playSaved(Channel(item.name, "", item.logo, item.url), item.section, item.series)
+    }
+
+    override fun onInfo(ch: Channel) = detail.show(ch)
+
+    override fun onGoLive() = go(Destination.LIVE)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         when {
             detail.visible -> detail.hide()
-            panel.visible && session.current == null && library.hasRecents() -> {
-                panel.close()
-                showHome()
-            }
-            panel.visible -> panel.close()
+            menu.visible && session.current != null -> closeMenu()
+            menu.visible && menu.current != Destination.HOME && (home.hasContent() || !menu.current.isCatalog) ->
+                go(Destination.HOME)
+            menu.visible -> confirmExit()
             bar.visible -> bar.hide()
             session.isVod -> {
-                // Atrás durante una película o serie: para y vuelve al menú.
+                // Atrás durante una película o serie: para y vuelve adonde se eligió.
                 val series = session.currentSeries
                 playback.stop()
-                openPanel()
+                origin?.takeIf { !it.isCatalog }?.let { openMenu(it) } ?: openPanel()
                 series?.let { detail.show(it) }
             }
-            else -> AlertDialog.Builder(this)
-                .setTitle("¿Salir de la app?")
-                .setPositiveButton("Salir") { _, _ -> finish() }
-                .setNegativeButton("Cancelar", null)
-                .show()
+            else -> confirmExit()
         }
     }
 
-    // ---------------------------------------------------------------- menú
+    private fun confirmExit() {
+        AlertDialog.Builder(this)
+            .setTitle("¿Salir de la app?")
+            .setPositiveButton("Salir") { _, _ -> finish() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
 
-    override fun onSection(sec: Section) = browser.openSection(sec)
-
-    override fun onFavs() = browser.openFavs()
+    // ---------------------------------------------------------------- rejilla
 
     override fun onGroup(pos: Int) = browser.openGroup(pos)
 
@@ -264,7 +348,7 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
         val sec = catalog.section
         val continuing = catalog.isContinue && !search.active
         if (sec == Section.LIVE) playFrom(ch, sec, 0L)
-        else if (continuing) playFrom(ch, sec, library.resumePos(ch.url))
+        else if (continuing) playSaved(ch, sec, library.progressFor(ch.url)?.series)
         else detail.show(ch)
     }
 
@@ -272,17 +356,17 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
 
     override fun onOrganize() = organize.show()
 
-    override fun onSettings() = openSetup()
-
-    override fun onClose() = panel.close()
-
     // ---------------------------------------------------------------- ficha
 
-    override fun onDetailShown() = panel.blockFocus(true)
+    override fun onDetailShown() = menu.blockFocus()
 
     override fun onDetailHidden(closed: Channel?) {
-        panel.blockFocus(false)
-        if (closed != null) panel.focusChannel(catalog.indexOf(closed.url).coerceAtLeast(0))
+        val restored = menu.unblockFocus(restore = closed != null)
+        if (closed != null && menu.current.isCatalog) {
+            panel.focusChannel(catalog.indexOf(closed.url).coerceAtLeast(0))
+        } else if (closed != null && !restored) {
+            fill(menu.current)
+        }
     }
 
     override fun onPlayMovie(ch: Channel, startMs: Long) = playFrom(ch, Section.MOVIES, startMs)
@@ -300,61 +384,14 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = remote.handle(event) || super.dispatchKeyEvent(event)
 
-    override val screen: RemoteControl.Screen
-        get() = when {
-            detail.visible -> RemoteControl.Screen.DETAIL
-            home.visible -> RemoteControl.Screen.HOME
-            panel.visible -> RemoteControl.Screen.PANEL
-            bar.visible -> RemoteControl.Screen.BAR
-            session.isVod -> RemoteControl.Screen.VOD
-            else -> RemoteControl.Screen.LIVE
-        }
-
-    override val canDial: Boolean get() = session.current != null && catalog.section == Section.LIVE
-
-    override fun togglePause() = playback.togglePause()
-
-    override fun openSearch() {
-        if (!panel.visible) openPanel()
-        panel.focusSearch()
-    }
-
     override fun showTracks() {
         if (engine.exo == null || session.current == null) {
             overlays.osd("Primero reproduce algo")
             return
         }
-        panel.close()
+        closeMenu()
         tracks.showAll()
     }
-
-    override fun openMenu() = if (catalog.isEmpty) openSetup() else openPanel()
-
-    override fun toggleFocusedFav() {
-        val pos = panel.focusedChannel()
-        if (pos >= 0) browser.toggleFav(pos)
-    }
-
-    override fun showBar() = bar.show()
-
-    override fun hideBar() = bar.hide()
-
-    override fun keepBarOpen() = bar.keepOpen()
-
-    override fun barAtTop(): Boolean = !session.isVod && bar.focusInTopRow()
-
-    override fun seekBy(ms: Long) = playback.seekBy(ms)
-
-    override fun step(delta: Int) {
-        val ch = catalog.neighbour(session.current?.url, delta) ?: return
-        if (!ch.isSeries) playback.play(ch, catalog.section)
-    }
-
-    override fun previousChannel() = playback.playPreviousLive()
-
-    override fun digit(d: Int) = dialer.type(d)
-
-    override fun okOnLive() = if (session.current != null) bar.show() else openMenu()
 
     // ---------------------------------------------------------------- ventana flotante
 
@@ -364,7 +401,7 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
     private fun enterPip() {
         if (!pip.supported || session.current == null) return
         bar.hide()
-        panel.close()
+        closeMenu()
         if (!pip.enter()) overlays.osd("No se pudo abrir la ventana flotante")
     }
 
@@ -377,7 +414,7 @@ class MainActivity : AppCompatActivity(), CatalogPanel.Events, DetailScreen.Even
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
             bar.hide()
-            panel.close()
+            closeMenu()
             overlays.hideOsd()
         }
     }

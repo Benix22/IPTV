@@ -1,8 +1,9 @@
 package com.benix22.parrilla.player
 
 import com.benix22.parrilla.data.Channel
-import com.benix22.parrilla.data.Recent
+import com.benix22.parrilla.data.HistoryItem
 import com.benix22.parrilla.data.Section
+import com.benix22.parrilla.data.SeriesRef
 
 /** Qué se está reproduciendo y en qué contexto (canal, película o capítulo de una serie). Sin Android. */
 class PlaybackSession {
@@ -38,6 +39,11 @@ class PlaybackSession {
         this.episodes = episodes
     }
 
+    /** Llega la lista completa de capítulos de una serie que se empezó a ver suelta, desde el inicio. */
+    fun completeEpisodes(seriesUrl: String, all: List<Channel>) {
+        if (currentSeries?.url == seriesUrl && all.any { it.url == current?.url }) episodes = all
+    }
+
     private fun index(): Int {
         val url = current?.url ?: return -1
         return episodes.indexOfFirst { it.url == url }
@@ -66,5 +72,7 @@ class PlaybackSession {
             return currentSeries?.logo?.takeIf { it.isNotBlank() } ?: c.logo
         }
 
-    fun asRecent(): Recent = Recent(current?.url ?: "", title, logo, currentSeries?.name ?: "")
+    val seriesRef: SeriesRef? get() = currentSeries?.let { SeriesRef(it.name, it.url) }
+
+    fun asHistory(now: Long): HistoryItem = HistoryItem(current?.url ?: "", title, logo, section, seriesRef, now)
 }

@@ -25,7 +25,8 @@ class VodInfo(
     val duration: String,
     val genre: String,
     val cast: String,
-    val cover: String
+    val cover: String,
+    val backdrop: String
 )
 
 class PlaylistRepo(context: Context, private val prefs: Prefs) {
@@ -474,8 +475,15 @@ class PlaylistRepo(context: Context, private val prefs: Prefs) {
             dur,
             s("genre"),
             s("cast", "actors"),
-            s("movie_image", "cover", "cover_big")
+            s("movie_image", "cover", "cover_big"),
+            backdrop(info)
         )
+    }
+
+    /** Imagen apaisada, si el proveedor la da: puede venir como lista o como texto. */
+    private fun backdrop(info: JSONObject): String {
+        val v = info.optJSONArray("backdrop_path")?.optString(0) ?: info.optString("backdrop_path")
+        return if (v.startsWith("http")) v else ""
     }
 
     /** Envía los favoritos al servidor Parrilla, si hay uno configurado. Bloqueante. */

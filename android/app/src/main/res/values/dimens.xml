@@ -21,7 +21,8 @@
 
     <!-- Tamaños táctiles y de TV -->
     <dimen name="touch_min">48dp</dimen>
-    <dimen name="rail_icon">44dp</dimen>
+    <dimen name="sidebar_closed">72dp</dimen>
+    <dimen name="sidebar_open">208dp</dimen>
 
     <!-- Tipografía -->
     <dimen name="text_caption">12sp</dimen>

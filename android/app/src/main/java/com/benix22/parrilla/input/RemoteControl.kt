@@ -5,7 +5,7 @@ import android.view.KeyEvent
 /** Traduce las teclas del mando a acciones, según lo que haya en pantalla. */
 class RemoteControl(private val app: Actions) {
 
-    enum class Screen { DETAIL, HOME, PANEL, BAR, VOD, LIVE }
+    enum class Screen { DETAIL, MENU, BAR, VOD, LIVE }
 
     interface Actions {
         val screen: Screen
@@ -14,7 +14,9 @@ class RemoteControl(private val app: Actions) {
         fun openSearch()
         fun showTracks()
         fun openMenu()
-        fun toggleFocusedFav()
+
+        /** Sobre un canal lo guarda en Mi lista; en cualquier otro sitio lleva a la barra lateral. */
+        fun menuKeyInMenu()
         fun openPlayingList()
         fun showBar()
         fun hideBar()
@@ -47,8 +49,7 @@ class RemoteControl(private val app: Actions) {
         val menu = code == KeyEvent.KEYCODE_MENU
         return when (app.screen) {
             Screen.DETAIL -> if (menu) Action { } else null
-            Screen.HOME -> if (menu) Action { app.openMenu() } else null
-            Screen.PANEL -> if (menu) Action { app.toggleFocusedFav() } else null
+            Screen.MENU -> if (menu) Action { app.menuKeyInMenu() } else null
             Screen.BAR -> onBar(code)
             Screen.VOD -> onVod(code)
             Screen.LIVE -> onLive(code)

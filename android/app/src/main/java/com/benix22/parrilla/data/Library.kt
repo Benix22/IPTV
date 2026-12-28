@@ -42,11 +42,23 @@ class Library(
     fun continueWatching(section: Section, group: String): List<Channel> =
         prefs.loadProgress().filter { it.section == section.key }.map { Channel(it.name, group, it.logo, it.url) }
 
-    fun recents(section: Section): List<Recent> = prefs.recents(section.key)
+    /** Todo lo que está a medias, empezando por lo último. */
+    fun inProgress(): List<Progress> = prefs.loadProgress().sortedByDescending { it.ts }
 
-    fun hasRecents(): Boolean = Section.values().any { recents(it).isNotEmpty() }
+    fun history(): List<HistoryItem> = prefs.loadHistory()
 
-    fun addRecent(section: Section, r: Recent) = prefs.addRecent(section.key, r)
+    fun addToHistory(item: HistoryItem) = prefs.saveHistory(prefs.loadHistory().withLatest(item))
+
+    fun removeFromHistory(url: String) {
+        prefs.saveHistory(prefs.loadHistory().filter { it.url != url })
+        prefs.removeProgress(url)
+    }
+
+    /** Borra lo visto y lo que está a medias. Los favoritos y los capítulos marcados como vistos se quedan. */
+    fun clearHistory() {
+        prefs.saveHistory(emptyList())
+        prefs.clearProgress()
+    }
 
     /** Guarda dónde va la película o el episodio; si está casi acabado lo quita de «Continuar viendo». */
     fun saveProgress(p: Progress) {

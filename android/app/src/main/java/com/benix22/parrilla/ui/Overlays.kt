@@ -12,7 +12,6 @@ class Overlays(activity: Activity, private val ui: Handler) {
     private val osd: TextView = activity.findViewById(R.id.osd)
     private val status: TextView = activity.findViewById(R.id.status)
     private val splash: View = activity.findViewById(R.id.splash)
-    private val railLabel: TextView = activity.findViewById(R.id.railLabel)
     private val focusLabel: TextView = activity.findViewById(R.id.focusLabel)
 
     private val hideOsdTask = Runnable { hideOsd() }
@@ -44,20 +43,6 @@ class Overlays(activity: Activity, private val ui: Handler) {
         splash.visibility = View.GONE
     }
 
-    /** Nombre del botón del carril lateral, flotando a su derecha mientras tiene el foco. */
-    fun railLabel(v: View, focused: Boolean) {
-        val text = v.contentDescription
-        if (!focused || text == null) {
-            if (!focused) railLabel.visibility = View.GONE
-            return
-        }
-        railLabel.text = text
-        railLabel.visibility = View.VISIBLE
-        railLabel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val y = offsetInRoot(v)[1]
-        railLabel.translationY = (y + (v.height - railLabel.measuredHeight) / 2).toFloat()
-    }
-
     /** Muestra el nombre completo del elemento enfocado, aunque salga de su columna. */
     fun focusLabel(tv: TextView, focused: Boolean) {
         val lay = tv.layout
@@ -75,8 +60,7 @@ class Overlays(activity: Activity, private val ui: Handler) {
         focusLabel.translationY = at[1].toFloat()
     }
 
-    fun hideLabels() {
-        railLabel.visibility = View.GONE
+    fun hideFocusLabel() {
         focusLabel.visibility = View.GONE
     }
 

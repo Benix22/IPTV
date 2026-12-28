@@ -161,6 +161,8 @@ class PlayerEngine(
         exo?.setPlaybackSpeed(speeds[speedIdx])
     }
 
+    val formatName: String get() = resizeNames[prefs.resizeMode.coerceIn(0, resizeNames.size - 1)]
+
     /** Pasa al siguiente formato de imagen y devuelve su nombre. */
     fun cycleFormat(): String {
         val i = (prefs.resizeMode + 1) % resizeModes.size

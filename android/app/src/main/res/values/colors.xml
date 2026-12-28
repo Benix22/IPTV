@@ -15,6 +15,7 @@
     <!-- Texto -->
     <color name="text_primary">#F5F6FA</color>
     <color name="text_secondary">#929BAC</color>
+    <color name="text_nav">#D5DAE3</color>
     <color name="text_disabled">#5A6178</color>
 
     <!-- Estados -->
@@ -26,7 +27,10 @@
     <color name="focus_ring">#FFFFFF</color>
     <color name="focus_fill">#33FFFFFF</color>
     <color name="scrim">#99000000</color>
+    <color name="scrim_text">#D9090B10</color>
     <color name="scrim_strong">#CC000000</color>
+    <color name="progress_track">#3A4456</color>
+    <color name="hero">#14233A</color>
     <color name="player_bg">#000000</color>
 
     <!-- Alias de los nombres anteriores (no usar en código nuevo) -->

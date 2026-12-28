@@ -2,6 +2,7 @@ package com.benix22.parrilla.catalog
 
 import com.benix22.parrilla.R
 
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -9,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.benix22.parrilla.ui.setMark
 import coil.dispose
 import coil.load
 
@@ -21,8 +23,8 @@ class CardAdapter(
     companion object {
         const val POSTER_W = 112
         const val POSTER_H = 168
-        const val WIDE_W = 168
-        const val WIDE_H = 94
+        const val WIDE_W = 140
+        const val WIDE_H = 74
     }
 
     var size = 0
@@ -70,8 +72,15 @@ class CardAdapter(
         h.star.visibility = if (fav(position)) View.VISIBLE else View.GONE
         h.itemView.isSelected = position == selected
 
-        h.ph.text = name.trim().take(2).uppercase()
-        h.ph.visibility = View.VISIBLE
+        // Los canales son una tarjeta con el nombre dentro; las carátulas llevan el título debajo.
+        h.itemView.setBackgroundResource(if (poster) R.drawable.card_bg else R.drawable.surface_card_bg)
+        h.frame.setBackgroundResource(if (poster) R.drawable.thumb_bg else 0)
+        h.title.setLines(if (poster) 2 else 1)
+        h.title.gravity = if (poster) Gravity.START else Gravity.CENTER_HORIZONTAL
+        val pad3 = (3 * d).toInt()
+        h.itemView.setPadding(pad3, pad3, pad3, if (poster) pad3 else (8 * d).toInt())
+
+        h.ph.setMark(name)
         h.img.scaleType = if (poster) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
         h.img.setPadding(0, 0, 0, 0)
         if (!poster) {

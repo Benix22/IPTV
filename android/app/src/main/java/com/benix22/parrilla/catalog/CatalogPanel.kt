@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -18,7 +17,7 @@ import com.benix22.parrilla.data.Section
 import com.benix22.parrilla.player.EpgGuide
 import com.benix22.parrilla.ui.Overlays
 
-/** Vistas del menú: carril lateral, categorías, rejilla, buscador y guía. Pinta el catálogo; no decide nada. */
+/** Rejilla con categorías, buscador y guía. Pinta el catálogo; no decide nada. */
 class CatalogPanel(
     private val activity: Activity,
     private val ui: Handler,
@@ -31,31 +30,19 @@ class CatalogPanel(
     private val events: Events
 ) {
     interface Events {
-        fun onSection(sec: Section)
-        fun onFavs()
         fun onGroup(pos: Int)
         fun onGroupLong(pos: Int)
         fun onChannel(pos: Int)
         fun onChannelLong(pos: Int)
         fun onOrganize()
-        fun onSettings()
-        fun onClose()
     }
 
-    private val panel: ViewGroup = view(R.id.panel)
+    private val screen: View = view(R.id.catalog)
     private val groupList: RecyclerView = view(R.id.groupList)
     private val channelList: RecyclerView = view(R.id.channelList)
     private val info: TextView = view(R.id.info)
     private val epgLine: TextView = view(R.id.epgLine)
     private val searchBox: EditText = view(R.id.searchBox)
-    private val sectionButtons: Map<Section, View> = mapOf(
-        Section.LIVE to view<View>(R.id.btnLive),
-        Section.MOVIES to view<View>(R.id.btnMovies),
-        Section.SERIES to view<View>(R.id.btnSeries)
-    )
-    private val btnFavs: View = view(R.id.btnFavs)
-    private val btnSettings: View = view(R.id.btnSettings)
-
     private val groupAdapter = RowAdapter(onClick = events::onGroup, onLong = events::onGroupLong)
     private val channelAdapter = CardAdapter(onClick = events::onChannel, onLong = events::onChannelLong)
 
@@ -63,21 +50,10 @@ class CatalogPanel(
     private var epgPos = -1
     private val epgTask = Runnable { loadEpg() }
 
-    var visible = false
-        private set
-
     private val hasEpg: Boolean get() = catalog.section == Section.LIVE && catalog.sections.size > 1
 
     init {
-        for ((sec, v) in sectionButtons) v.setOnClickListener { events.onSection(sec) }
-        btnFavs.setOnClickListener { events.onFavs() }
-        btnSettings.setOnClickListener { events.onSettings() }
         view<View>(R.id.btnOrganize).setOnClickListener { events.onOrganize() }
-        view<View>(R.id.btnClose).setOnClickListener { events.onClose() }
-        for (v in sectionButtons.values + listOf(btnFavs, btnSettings)) {
-            v.setOnFocusChangeListener { b, focused -> overlays.railLabel(b, focused) }
-        }
-
         searchBox.doAfterTextChanged { if (!muteSearch) search.setQuery(it?.toString() ?: "") }
         searchBox.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -88,7 +64,8 @@ class CatalogPanel(
         }
 
         groupAdapter.label = { i -> catalog.groups[i] }
-        groupAdapter.onFocusItem = { v, f -> overlays.focusLabel(v as TextView, f) }
+        groupAdapter.count = { i -> catalog.countOf(i) }
+        groupAdapter.onFocusItem = { v, f -> overlays.focusLabel(v, f) }
         groupList.layoutManager = LinearLayoutManager(activity)
         groupList.adapter = groupAdapter
 
@@ -103,36 +80,6 @@ class CatalogPanel(
         }
         channelList.layoutManager = GridLayoutManager(activity, 4)
         channelList.adapter = channelAdapter
-    }
-
-    // ---------------------------------------------------------------- abrir y cerrar
-
-    /** [playing]: hay algo de fondo, así que se puede cerrar. [overVideo]: deja entrever el directo. */
-    fun open(playing: Boolean, overVideo: Boolean) {
-        panel.setBackgroundColor(if (overVideo) 0xEE090B10.toInt() else 0xFF090B10.toInt())
-        view<View>(R.id.btnClose).visibility = if (playing) View.VISIBLE else View.GONE
-        panel.visibility = View.VISIBLE
-        visible = true
-        if (catalog.shown.isEmpty()) {
-            groupList.postDelayed({
-                groupList.findViewHolderForAdapterPosition(catalog.groupIndex)?.itemView?.requestFocus()
-            }, 60)
-        } else {
-            focusChannel(catalog.indexOf(currentUrl()).coerceAtLeast(0))
-        }
-    }
-
-    fun close() {
-        hideKeyboard()
-        overlays.hideLabels()
-        panel.visibility = View.GONE
-        visible = false
-    }
-
-    /** Mientras la ficha está encima, el mando no debe poder bajar al menú. */
-    fun blockFocus(blocked: Boolean) {
-        panel.descendantFocusability =
-            if (blocked) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
     }
 
     // ---------------------------------------------------------------- pintar
@@ -160,21 +107,6 @@ class CatalogPanel(
 
     fun renderChannel(pos: Int) = channelAdapter.notifyItemChanged(pos)
 
-    fun renderRail() {
-        view<View>(R.id.sectionRow).visibility = if (catalog.sections.size > 1) View.VISIBLE else View.GONE
-        for ((sec, v) in sectionButtons) v.isSelected = !catalog.favView && catalog.section == sec
-        btnFavs.isSelected = catalog.favView
-        // Arriba y abajo recorren solo los iconos del menú lateral, en orden.
-        val items = ArrayList<View>()
-        if (catalog.sections.size > 1) items.addAll(sectionButtons.values)
-        items.add(btnFavs)
-        items.add(btnSettings)
-        for (i in items.indices) {
-            items[i].nextFocusUpId = items[maxOf(i - 1, 0)].id
-            items[i].nextFocusDownId = items[minOf(i + 1, items.size - 1)].id
-        }
-    }
-
     fun clearInfo() {
         info.text = ""
     }
@@ -189,22 +121,22 @@ class CatalogPanel(
             }
             return
         }
-        val head = if (catalog.favView) "💫 Favoritos · " + catalog.section.label else catalog.section.label
+        val head = if (catalog.favView) "Mi lista  ·  " + catalog.section.label else catalog.section.label
         val where = if (catalog.group == Catalog.ALL || catalog.favView) "" else "  ·  " + catalog.group
         info.text = "$head$where  ·  $n"
     }
 
     private fun spanFor(poster: Boolean): Int {
         val m = activity.resources.displayMetrics
-        val avail = m.widthPixels - (64 + 34 + 160 + 12 + 24) * m.density
-        val cell = ((if (poster) CardAdapter.POSTER_W else CardAdapter.WIDE_W) + 14) * m.density
+        val avail = m.widthPixels - (72 + 20 + 180 + 20 + 8) * m.density
+        val cell = ((if (poster) CardAdapter.POSTER_W else CardAdapter.WIDE_W) + 16) * m.density
         return (avail / cell).toInt().coerceAtLeast(2)
     }
 
     private fun loadEpg() {
         val pos = epgPos
         val ch = catalog.shown.getOrNull(pos)
-        if (ch == null || catalog.section != Section.LIVE || !visible) return
+        if (ch == null || catalog.section != Section.LIVE || !screen.isShown) return
         epg.load(ch.url) { t ->
             if (epgPos == pos && epgLine.visibility != View.GONE) {
                 epgLine.text = t.replace("\n", "  ·  ")
@@ -215,10 +147,22 @@ class CatalogPanel(
 
     // ---------------------------------------------------------------- foco y buscador
 
+    /** Al abrir: el foco va a lo que se está reproduciendo o, si no hay nada en la lista, a las categorías. */
+    fun focusPlaying() {
+        if (catalog.shown.isEmpty()) {
+            groupList.postDelayed({
+                groupList.findViewHolderForAdapterPosition(catalog.groupIndex)?.itemView?.requestFocus()
+            }, 60)
+        } else {
+            focusChannel(catalog.indexOf(currentUrl()).coerceAtLeast(0))
+        }
+    }
+
     fun focusChannel(pos: Int) {
         if (catalog.shown.isEmpty()) return
         channelList.scrollToPosition(pos)
         channelList.postDelayed({
+            if (!screen.isShown) return@postDelayed
             val holder = channelList.findViewHolderForAdapterPosition(pos)
             if (holder != null) holder.itemView.requestFocus() else channelList.requestFocus()
         }, 60)
@@ -242,7 +186,7 @@ class CatalogPanel(
         searchBox.post { keyboard().showSoftInput(searchBox, InputMethodManager.SHOW_IMPLICIT) }
     }
 
-    private fun hideKeyboard() {
+    fun hideKeyboard() {
         keyboard().hideSoftInputFromWindow(searchBox.windowToken, 0)
     }
 

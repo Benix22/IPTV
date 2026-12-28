@@ -38,6 +38,8 @@ class Catalog(
     var groupIndex = 0
         private set
 
+    private var counts: Map<String, Int> = emptyMap()
+
     val group: String get() = groups.getOrElse(groupIndex) { ALL }
     val isContinue: Boolean get() = group == CONT
     val isEmpty: Boolean get() = live.isEmpty() && all.isEmpty()
@@ -75,6 +77,7 @@ class Catalog(
             groups = (if (section == Section.LIVE) listOf(ALL) else listOf(ALL, CONT)) + names
             val last = if (section == Section.LIVE) groups.indexOf(settings.lastGroup) else 0
             groupIndex = last.coerceAtLeast(0)
+            counts = list.groupingBy { it.group }.eachCount()
         }
         filter()
     }
@@ -102,6 +105,14 @@ class Catalog(
             g == ALL -> hidden.let { hid -> sorted(if (hid.isEmpty()) all else all.filter { it.group !in hid }) }
             else -> sorted(all.filter { it.group == g })
         }
+    }
+
+    /** Cuántos hay en una categoría; null si no se sabe sin cargar más listas. */
+    fun countOf(i: Int): Int? = when (val g = groups.getOrNull(i)) {
+        null -> null
+        ALL -> if (favView) null else hidden.let { hid -> counts.entries.sumOf { if (it.key in hid) 0 else it.value } }
+        CONT -> continueWatching(section).size
+        else -> if (favView) null else counts[g]
     }
 
     fun showHits(hits: List<Channel>) {

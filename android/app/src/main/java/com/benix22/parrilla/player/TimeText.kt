@@ -11,3 +11,9 @@ fun timeText(ms: Long): String {
 
 /** «posición / duración»; sin duración conocida, solo la posición. */
 fun clockText(pos: Long, dur: Long): String = timeText(pos) + if (dur > 0) " / " + timeText(dur) else ""
+
+/** Lo que queda por ver, en palabras: «39 min» o «1 h 04 min». */
+fun remainingText(ms: Long): String {
+    val min = ((ms + 59_999) / 60_000).coerceAtLeast(1)
+    return if (min >= 60) "%d h %02d min".format(min / 60, min % 60) else "$min min"
+}

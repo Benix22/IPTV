@@ -77,6 +77,14 @@ class CatalogTest {
         assertEquals(listOf("alfa"), names())
     }
 
+    @Test fun countsPerGroup() {
+        load(Section.MOVIES)
+        assertEquals(listOf<Int?>(3, 1, 2, 1), catalog.groups.indices.map { catalog.countOf(it) })
+        settings.hide["movies"] = mutableSetOf("Cine")
+        catalog.load(list)
+        assertEquals(1, catalog.countOf(0))
+    }
+
     @Test fun favViewShowsOnlyFavsEvenIfHidden() {
         settings.hide["live"] = mutableSetOf("Cine")
         favs += "u3"

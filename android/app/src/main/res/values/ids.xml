@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Opciones del menú lateral (se crean desde Destination). -->
+<resources>
+    <item name="btnHome" type="id" />
+    <item name="btnLive" type="id" />
+    <item name="btnMovies" type="id" />
+    <item name="btnSeries" type="id" />
+    <item name="btnFavs" type="id" />
+    <item name="btnHistory" type="id" />
+    <item name="btnLists" type="id" />
+    <item name="btnSettings" type="id" />
+    <item name="btnClose" type="id" />
+    <item name="homeCont" type="id" />
+    <item name="homeFavs" type="id" />
+    <item name="homeLast" type="id" />
+</resources>

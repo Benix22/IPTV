@@ -52,7 +52,7 @@ class PlaybackController(
         session.start(ch, section)
         onStarted()
         if (!session.isVod) prefs.lastUrl = ch.url
-        library.addRecent(section, session.asRecent())
+        library.addToHistory(session.asHistory(System.currentTimeMillis()))
         ui.removeCallbacks(progressTick)
         if (session.isVod) {
             overlays.osd(ch.name)
@@ -80,7 +80,7 @@ class PlaybackController(
         library.saveProgress(
             Progress(
                 ch.url, session.title, session.logo, session.section.key,
-                engine.position, engine.duration, System.currentTimeMillis()
+                engine.position, engine.duration, System.currentTimeMillis(), session.seriesRef
             )
         )
     }

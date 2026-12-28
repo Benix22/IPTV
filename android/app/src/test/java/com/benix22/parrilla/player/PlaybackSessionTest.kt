@@ -31,7 +31,7 @@ class PlaybackSessionTest {
         s.start(eps[0], Section.SERIES)
         assertEquals("Mi serie · T1 E1", s.title)
         assertEquals("http://logo", s.logo)
-        assertEquals("Mi serie", s.asRecent().grp)
+        assertEquals("Mi serie", s.asHistory(5).series?.name)
         assertNull(s.episode(-1))
         assertEquals(eps[1], s.episode(1))
         s.start(eps[1], Section.SERIES)
@@ -46,6 +46,22 @@ class PlaybackSessionTest {
         assertNull(s.episode(1))
         s.stop()
         assertEquals("", s.title)
+    }
+
+    @Test fun savedEpisodeRecoversItsSeries() {
+        s.setEpisodes(series, listOf(eps[0]))
+        s.start(eps[0], Section.SERIES)
+        assertNull(s.episode(1))
+        s.completeEpisodes("series://otra", eps)
+        assertNull(s.episode(1))
+        s.completeEpisodes("series://1", eps)
+        assertEquals(eps[1], s.episode(1))
+    }
+
+    @Test fun remainingTime() {
+        assertEquals("1 min", remainingText(0))
+        assertEquals("39 min", remainingText(39 * 60_000L))
+        assertEquals("1 h 04 min", remainingText(64 * 60_000L))
     }
 
     @Test fun formatsTime() {
