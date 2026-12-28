@@ -2,7 +2,7 @@ name: Verificar (sin publicar)
 # Compila, pasa los tests y recorre la app con mando en un emulador. No toca la release.
 on:
   push:
-    branches: [fase-2]
+    branches: ['fase-*']
   workflow_dispatch:
 concurrency:
   group: verificar-${{ github.ref }}

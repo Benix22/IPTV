@@ -21,4 +21,4 @@ Un módulo Gradle (`:app`), vistas XML y paquetes por responsabilidad bajo `com.
 
 ## Pruebas
 - `gradle testDebugUnitTest`: lógica pura.
-- `android/e2e/run.py`: recorre la app con mando en un emulador contra un servidor Xtream simulado (`verificar.yml`, rama `fase-2`).
+- `android/e2e/run.py`: recorre la app con mando en un emulador contra un servidor Xtream simulado (`verificar.yml`, ramas `fase-*`).
