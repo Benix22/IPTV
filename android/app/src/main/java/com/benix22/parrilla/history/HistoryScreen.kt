@@ -134,7 +134,7 @@ class HistoryScreen(
         override fun onBindViewHolder(h: VH, position: Int) {
             val x = items[position]
             val p = progress[x.url]
-            h.mark.setMark(x.name)
+            h.mark.setMark(x.series?.name ?: x.name)
             h.img.scaleType =
                 if (x.section == Section.LIVE) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
             h.img.loadOver(h.mark, x.logo)

@@ -211,6 +211,8 @@ print("pantalla: " + " ".join(shell("wm size; wm density").split()))
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell("settings put global %s 0" % s)
 shell("settings put secure show_ime_with_hard_keyboard 0")
+shell("settings put global hide_error_dialogs 1")
+shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 print(adb("install", "-r", APK).strip())
 adb("logcat", "-c")
 

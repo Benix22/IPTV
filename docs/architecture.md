@@ -9,8 +9,11 @@ Un módulo Gradle (`:app`), vistas XML y paquetes por responsabilidad bajo `com.
 | `catalog` | `Catalog` (estado puro: sección, categoría, orden), `CatalogController` (cargas), `CatalogPanel` (vistas del menú), búsqueda y organizar |
 | `player` | `PlayerEngine` (ExoPlayer), `PlaybackSession` (qué suena y en qué serie), `PlaybackController`, barra, pistas, guía, temporizador, marcación, ventana flotante |
 | `detail` | Ficha de película y serie |
-| `home` | Inicio con lo último visto |
-| `input` | `RemoteControl`: teclas del mando según la pantalla |
+| `nav` | Opciones del menú (`Destination`), barra lateral y cambio de pantalla |
+| `home` | Inicio: a medias, canales favoritos y últimos canales |
+| `history` | Historial con filtros |
+| `settings` | Ajustes de reproducción y de la app |
+| `input` | `RemoteControl` (teclas según la pantalla) y `AppActions` (qué hace cada una) |
 | `ui` | Avisos y etiquetas flotantes |
 
 ## Reglas
