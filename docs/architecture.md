@@ -9,12 +9,12 @@ Un módulo Gradle (`:app`), vistas XML y paquetes por responsabilidad bajo `com.
 | `catalog` | `Catalog` (estado puro: sección, categoría, orden), `CatalogController` (cargas), `CatalogPanel` (vistas del menú), búsqueda y organizar |
 | `player` | `PlayerEngine` (ExoPlayer), `PlaybackSession` (qué suena y en qué serie), `PlaybackController`, barra, pistas, guía, temporizador, marcación, ventana flotante |
 | `detail` | Ficha de película y serie |
-| `nav` | Opciones del menú (`Destination`), barra lateral y cambio de pantalla |
+| `nav` | Opciones del menú (`Destination`), barra lateral (tele y tableta), barra inferior y «Más» (móvil) |
 | `home` | Inicio: a medias, canales favoritos y últimos canales |
 | `history` | Historial con filtros |
 | `settings` | Ajustes de reproducción y de la app |
 | `input` | `RemoteControl` (teclas según la pantalla) y `AppActions` (qué hace cada una) |
-| `ui` | Avisos y etiquetas flotantes |
+| `ui` | Avisos, forma del dispositivo (`Form`: qué layouts usa) y orientación (`ScreenMode`) |
 
 ## Reglas
 1. `data` no depende de ningún otro paquete.

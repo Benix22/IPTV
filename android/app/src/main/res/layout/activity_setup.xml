@@ -41,7 +41,7 @@
         <EditText
             android:id="@+id/xtServer"
             style="@style/Field"
-            android:hint="cf.mundotechnology.xyz"
+            android:hint="http://servidor.ejemplo:8080"
             android:inputType="textUri" />
 
         <TextView

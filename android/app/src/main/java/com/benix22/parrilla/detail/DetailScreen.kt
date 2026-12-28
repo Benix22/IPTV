@@ -124,7 +124,7 @@ class DetailScreen(
 
     private fun renderFav() {
         val ch = item ?: return
-        favButton.text = if (library.isFav(ch.url)) "★ En favoritos" else "☆ Favorito"
+        favButton.text = if (library.isFav(ch.url)) "★ En Mi lista" else "☆ Mi lista"
     }
 
     /** Lee en segundo plano y entrega el resultado solo si la ficha sigue abierta en lo mismo. */
