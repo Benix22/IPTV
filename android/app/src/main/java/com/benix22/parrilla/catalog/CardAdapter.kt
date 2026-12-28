@@ -1,4 +1,6 @@
-package com.benix22.parrilla
+package com.benix22.parrilla.catalog
+
+import com.benix22.parrilla.R
 
 import android.view.LayoutInflater
 import android.view.View

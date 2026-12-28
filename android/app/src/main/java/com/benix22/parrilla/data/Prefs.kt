@@ -1,4 +1,4 @@
-package com.benix22.parrilla
+package com.benix22.parrilla.data
 
 import android.content.Context
 import org.json.JSONArray
@@ -32,7 +32,14 @@ class Progress(
 /** Elemento visto hace poco (canal, película o serie). grp evita repetir una serie por episodio. */
 class Recent(val url: String, val name: String, val logo: String, val grp: String)
 
-class Prefs(context: Context) {
+/** Lo que el catálogo necesita recordar. Separado de Prefs para poder probarlo sin Android. */
+interface CatalogSettings {
+    var lastGroup: String
+    fun sortMode(key: String): Int
+    fun hiddenGroups(key: String): MutableSet<String>
+}
+
+class Prefs(context: Context) : CatalogSettings {
     private val sp = context.getSharedPreferences("parrilla", Context.MODE_PRIVATE)
 
     private fun str(key: String, def: String = ""): String = sp.getString(key, def) ?: def
@@ -72,7 +79,7 @@ class Prefs(context: Context) {
         get() = str("lastUrl")
         set(v) = put("lastUrl", v)
 
-    var lastGroup: String
+    override var lastGroup: String
         get() = str("lastGroup")
         set(v) = put("lastGroup", v)
 
@@ -91,13 +98,13 @@ class Prefs(context: Context) {
             sp.edit().putInt("resizeMode", v).apply()
         }
 
-    fun sortMode(key: String): Int = sp.getInt("sort_$key", 0)
+    override fun sortMode(key: String): Int = sp.getInt("sort_$key", 0)
 
     fun setSortMode(key: String, v: Int) {
         sp.edit().putInt("sort_$key", v).apply()
     }
 
-    fun hiddenGroups(key: String): MutableSet<String> = parseFavs(str("hidden_$key"))
+    override fun hiddenGroups(key: String): MutableSet<String> = parseFavs(str("hidden_$key"))
 
     fun setHiddenGroups(key: String, s: Set<String>) {
         put("hidden_$key", JSONArray(s.toList()).toString())

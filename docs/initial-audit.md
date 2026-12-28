@@ -46,7 +46,7 @@ Recursos: 1 layout principal de 796 líneas (`activity_main.xml`), más `activit
 2. **Directo:** se descarga a `filesDir/playlist.m3u` (en Xtream se construye desde `get_live_streams`), se parsea a `List<Channel>` y se guarda en memoria (`liveList`).
 3. **Películas y series (solo Xtream):** se descargan bajo demanda a `movies.m3u` y `series.m3u` (formato M3U propio con `tvg-added`) y se cachean. El archivo marcador `vod.v2` invalida cachés antiguas. Las series se codifican como `series://ID`; los episodios se piden a `get_series_info` al abrir la ficha.
 4. **Estado de pantalla:** `all` (lista de la sección), `shown` (filtrada por categoría, búsqueda, orden y ocultas), `groups`, `groupIndex`.
-5. Una URL con `get.php?username=&password=` se convierte al arrancar en acceso Xtream (`adoptXtreamFromList`).
+5. La conversión de enlaces `get.php?username=&password=` en acceso Xtream (`adoptXtreamFromList`) **solo está en la rama `android-phone`**; en `android-tv` ese enlace se trata como una lista M3U normal, sin películas ni series.
 
 ## 5. Flujo de reproducción
 

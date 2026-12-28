@@ -1,4 +1,4 @@
-package com.benix22.parrilla
+package com.benix22.parrilla.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package com.benix22.parrilla
+package com.benix22.parrilla.data
 
 /** Lee listas M3U/M3U8 con #EXTINF, tvg-logo, group-title y #EXTGRP. */
 object M3uParser {

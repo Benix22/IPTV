@@ -1,6 +1,8 @@
 package com.benix22.parrilla
 
 import android.os.Bundle
+import com.benix22.parrilla.data.DEFAULT_UA
+import com.benix22.parrilla.data.Prefs
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
