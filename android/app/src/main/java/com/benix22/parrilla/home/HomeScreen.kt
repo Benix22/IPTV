@@ -104,15 +104,22 @@ class HomeScreen(
         heroPlot.visibility = View.GONE
         heroUrl = p?.url ?: return
         view<TextView>(R.id.heroLeft).text = "Sigue donde lo dejaste  ·  Quedan " + remainingText(p.dur - p.pos)
-        heroTitle.text = p.name
-        heroMeta.text = ""
+        // En un capítulo, la serie es el título y el capítulo va debajo.
+        heroTitle.text = p.series?.name ?: p.name
+        val episode = p.series?.let { p.name.removePrefix(it.name + " · ") } ?: ""
+        renderMeta(episode)
         heroPlay.text = "▶ Reanudar"
         heroPlay.setOnClickListener { events.onPlaySaved(p.asItem()) }
         val card = p.infoCard()
         val info: View = view(R.id.heroInfo)
         info.visibility = if (card == null) View.GONE else View.VISIBLE
         info.setOnClickListener { card?.let { events.onInfo(it) } }
-        if (card != null) loadInfo(p, card) else showPoster(p.logo)
+        if (card != null) loadInfo(p, card, episode) else showPoster(p.logo)
+    }
+
+    private fun renderMeta(vararg parts: String) {
+        heroMeta.text = parts.filter { it.isNotBlank() }.joinToString("  ·  ")
+        heroMeta.visibility = if (heroMeta.text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     /** Sin imagen apaisada, la carátula ocupa su sitio. */
@@ -124,7 +131,7 @@ class HomeScreen(
     }
 
     /** Título limpio, año, duración, género, sinopsis e imagen de fondo, si el proveedor los tiene. */
-    private fun loadInfo(p: Progress, card: Channel) {
+    private fun loadInfo(p: Progress, card: Channel, episode: String) {
         io.execute {
             val info = try {
                 repo.loadInfo(card.url)
@@ -138,8 +145,8 @@ class HomeScreen(
                     return@post
                 }
                 if (p.series == null && info.title.isNotBlank()) heroTitle.text = info.title
-                heroMeta.text = listOf(info.year, durationText(info.duration), info.genre)
-                    .filter { it.isNotBlank() }.joinToString("  ·  ")
+                if (episode.isEmpty()) renderMeta(info.year, durationText(info.duration), info.genre)
+                else renderMeta(episode, info.genre)
                 heroPlot.text = info.plot
                 heroPlot.visibility = if (info.plot.isBlank()) View.GONE else View.VISIBLE
                 if (info.backdrop.isEmpty()) {

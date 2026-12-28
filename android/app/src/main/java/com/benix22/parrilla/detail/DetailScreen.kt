@@ -87,6 +87,7 @@ class DetailScreen(
         item = ch
         title.text = ch.name
         meta.text = ""
+        meta.visibility = View.VISIBLE
         plot.text = "Cargando…"
         if (infoButton != null) plot.maxLines = if (ch.isSeries) 3 else 5
         cast.visibility = View.GONE
@@ -163,6 +164,7 @@ class DetailScreen(
         title.text = inf.title.ifBlank { ch.name }
         meta.text = listOf(inf.year, durationText(inf.duration), inf.genre, if (inf.rating.isNotBlank()) "★ " + inf.rating else "")
             .filter { it.isNotBlank() }.joinToString("  ·  ")
+        meta.visibility = if (meta.text.isEmpty()) View.GONE else View.VISIBLE
         plot.text = inf.plot.ifBlank { "Sin sinopsis disponible." }
         cast.text = "Reparto: " + inf.cast
         cast.visibility = if (inf.cast.isBlank()) View.GONE else View.VISIBLE
