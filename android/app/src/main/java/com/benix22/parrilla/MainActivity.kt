@@ -1790,7 +1790,7 @@ class MainActivity : AppCompatActivity() {
         if (!searching() && groups.getOrElse(groupIndex) { ALL } == CONT) applyFilter()
         syncGroupToCurrent()
         val playingLive = current != null && !vodPlaying
-        panel.setBackgroundColor(if (playingLive) 0xEE0B0D12.toInt() else 0xFF0B0D12.toInt())
+        panel.setBackgroundColor(if (playingLive) 0xEE090B10.toInt() else 0xFF090B10.toInt())
         findViewById<View>(R.id.btnClose).visibility = if (current != null) View.VISIBLE else View.GONE
         panel.visibility = View.VISIBLE
         panelVisible = true

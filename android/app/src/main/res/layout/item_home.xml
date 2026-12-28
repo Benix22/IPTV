@@ -7,6 +7,7 @@
     android:background="@drawable/row_bg"
     android:clickable="true"
     android:focusable="true"
+    android:stateListAnimator="@animator/focus_scale"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="6dp">

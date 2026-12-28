@@ -4,7 +4,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"
+    android:background="@color/player_bg"
     android:keepScreenOn="true">
 
     <androidx.media3.ui.PlayerView
@@ -344,7 +344,7 @@
                     android:padding="9dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_play"
-                    android:tint="#000000"
+                    android:tint="@color/on_primary"
                     android:visibility="gone" />
             </LinearLayout>
 
@@ -628,7 +628,7 @@
         android:id="@+id/detail"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#F00B0D12"
+        android:background="@color/overlay"
         android:clickable="true"
         android:orientation="horizontal"
         android:padding="24dp"
@@ -760,7 +760,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
-        android:textColor="#000000"
+        android:textColor="@color/on_primary"
         android:textSize="12sp"
         android:textStyle="bold"
         android:visibility="gone" />
@@ -776,7 +776,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
-        android:textColor="#000000"
+        android:textColor="@color/on_primary"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />

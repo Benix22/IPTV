@@ -11,8 +11,8 @@ android {
         applicationId = "com.slrsoluciones.iptvme"
         minSdk = 22
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.15.1"
+        versionCode = 34
+        versionName = "1.16.0"
     }
 
     // Clave fija para que las actualizaciones se instalen encima de la versión anterior.
@@ -59,4 +59,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("io.coil-kt:coil:2.7.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

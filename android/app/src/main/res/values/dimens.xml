@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Espaciado (escala de 4dp) -->
+    <dimen name="space_xs">4dp</dimen>
+    <dimen name="space_sm">8dp</dimen>
+    <dimen name="space_md">12dp</dimen>
+    <dimen name="space_lg">16dp</dimen>
+    <dimen name="space_xl">24dp</dimen>
+    <dimen name="space_xxl">32dp</dimen>
+
+    <!-- Radios -->
+    <dimen name="radius_card">12dp</dimen>
+    <dimen name="radius_card_lg">16dp</dimen>
+    <dimen name="radius_button">18dp</dimen>
+    <dimen name="radius_chip">18dp</dimen>
+    <dimen name="radius_small">8dp</dimen>
+
+    <!-- Foco -->
+    <dimen name="focus_stroke">3dp</dimen>
+    <dimen name="selected_stroke">2dp</dimen>
+
+    <!-- Tamaños táctiles y de TV -->
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="rail_icon">44dp</dimen>
+
+    <!-- Tipografía -->
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_body">14sp</dimen>
+    <dimen name="text_title">18sp</dimen>
+    <dimen name="text_headline">24sp</dimen>
+
+    <!-- Animación (ms) -->
+    <integer name="anim_fast">150</integer>
+    <integer name="anim_normal">200</integer>
+
+    <item name="focus_scale" format="float" type="dimen">1.04</item>
+</resources>

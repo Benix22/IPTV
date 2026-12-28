@@ -6,6 +6,7 @@
     android:background="@drawable/card_bg"
     android:clickable="true"
     android:focusable="true"
+    android:stateListAnimator="@animator/focus_scale"
     android:longClickable="true"
     android:orientation="vertical"
     android:padding="3dp">
@@ -37,7 +38,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_margin="4dp"
-            android:background="#99000000"
+            android:background="@color/scrim"
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
             android:text="★"

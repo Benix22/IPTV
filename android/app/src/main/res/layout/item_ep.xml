@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:textColor="#5A6178"
+            android:textColor="@color/text_disabled"
             android:textSize="24sp"
             android:textStyle="bold" />
 
@@ -36,7 +36,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_margin="4dp"
-            android:background="#CC000000"
+            android:background="@color/scrim_strong"
             android:paddingStart="5dp"
             android:paddingEnd="5dp"
             android:text="✓"

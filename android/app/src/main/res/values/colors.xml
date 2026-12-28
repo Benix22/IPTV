@@ -1,12 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens de IPTV ME (docs/design-system.md). Los nombres antiguos se conservan como alias. -->
 <resources>
-    <color name="accent">#E5A00D</color>
-    <color name="bg">#0B0D12</color>
-    <color name="rail">#10141B</color>
-    <color name="surface">#161B25</color>
-    <color name="surface2">#232B3B</color>
-    <color name="text">#FFFFFF</color>
-    <color name="muted">#9AA3B2</color>
-    <color name="panel_bg">#FF0B0D12</color>
+    <!-- Marca -->
+    <color name="primary">#F5B928</color>
+    <color name="on_primary">#090B10</color>
+
+    <!-- Fondos -->
+    <color name="background">#090B10</color>
+    <color name="surface_token">#121722</color>
+    <color name="card">#202938</color>
+    <color name="sidebar">#0D1019</color>
+    <color name="overlay">#F0090B10</color>
+
+    <!-- Texto -->
+    <color name="text_primary">#F5F6FA</color>
+    <color name="text_secondary">#929BAC</color>
+    <color name="text_disabled">#5A6178</color>
+
+    <!-- Estados -->
+    <color name="success">#35C98A</color>
+    <color name="error">#EF6262</color>
+    <color name="info">#5A8DEE</color>
+
+    <!-- Foco y capas -->
+    <color name="focus_ring">#FFFFFF</color>
+    <color name="focus_fill">#33FFFFFF</color>
+    <color name="scrim">#99000000</color>
+    <color name="scrim_strong">#CC000000</color>
+    <color name="player_bg">#000000</color>
+
+    <!-- Alias de los nombres anteriores (no usar en código nuevo) -->
+    <color name="accent">@color/primary</color>
+    <color name="bg">@color/background</color>
+    <color name="rail">@color/sidebar</color>
+    <color name="surface">@color/surface_token</color>
+    <color name="surface2">@color/card</color>
+    <color name="text">@color/text_primary</color>
+    <color name="muted">@color/text_secondary</color>
+    <color name="panel_bg">@color/background</color>
     <color name="osd_bg">#B3000000</color>
 </resources>
