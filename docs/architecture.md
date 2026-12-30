@@ -22,6 +22,11 @@ Un módulo Gradle (`:app`), vistas XML y paquetes por responsabilidad bajo `com.
 3. Las pantallas no se llaman entre sí; avisan a `MainActivity` mediante su interfaz `Events`.
 4. Si un archivo se acerca a 400 líneas, toca dividirlo (`PlaylistRepo` ya los pasa y queda pendiente).
 
-## Pruebas
-- `gradle testDebugUnitTest`: lógica pura.
-- `android/e2e/run.py`: recorre la app con mando en un emulador contra un servidor Xtream simulado (`verificar.yml`, ramas `fase-*`).
+## Pruebas y publicación
+Un solo flujo (`.github/workflows/android.yml`) por cada push a `android-tv`:
+1. Compila y pasa los tests de lógica (`gradle testReleaseUnitTest`).
+2. Sube el APK al enlace beta (`tv-beta`).
+3. Recorre la app en tres emuladores a la vez (`android/e2e/run.py`, partes `tele`, `vod` y `movil`) contra un servidor Xtream simulado.
+4. Si las tres pasan, publica ese mismo APK en el enlace estable (`tv-latest`).
+
+En las ramas `fase-*` se hace todo menos el paso 4. La caché de compilación es de cada rama, así que lo más rápido es trabajar en `android-tv`.

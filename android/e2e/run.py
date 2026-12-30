@@ -1,8 +1,10 @@
 """Prueba de extremo a extremo con mando: instala el APK en el emulador y recorre las funciones principales.
-Uso: python3 run.py app.apk carpeta_de_salida"""
+Uso: python3 run.py app.apk carpeta_de_salida carpeta_de_medios [tele|vod|movil]
+Sin la última opción se pasan las tres partes seguidas. Cada una prepara sus datos y no depende de las demás."""
 import base64, html, json, os, re, subprocess, sys, time
 
-APK, OUT = sys.argv[1], sys.argv[2]
+APK, OUT, MEDIA = sys.argv[1:4]
+PART = sys.argv[4] if len(sys.argv) > 4 else None
 PKG = "com.slrsoluciones.iptvme"
 ACT = PKG + "/com.benix22.parrilla.MainActivity"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -169,7 +171,8 @@ def picture(name):
 def seed(**kv):
     shell("am force-stop " + PKG)
     body = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n" + "".join(
-        '<string name="%s">%s</string>\n' % (k, html.escape(v)) for k, v in kv.items()) + "</map>\n"
+        '<int name="%s" value="%d" />\n' % (k, v) if isinstance(v, int)
+        else '<string name="%s">%s</string>\n' % (k, html.escape(v)) for k, v in kv.items()) + "</map>\n"
     f = os.path.join(OUT, "seed.xml")
     open(f, "w").write(body)
     adb("push", f, "/data/local/tmp/seed.xml")
@@ -195,20 +198,8 @@ def played(path, since=0): return any(path in r for r in requests()[since:])
 
 
 # ------------------------------------------------------------------ preparación
-def ff(*a): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *a], check=True)
-def clip(secs, out, *extra):
-    ff("-f", "lavfi", "-i", "testsrc=size=320x180:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", str(secs),
-       "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "15", "-c:a", "aac", *extra, os.path.join(OUT, out))
-
-
-clip(300, "live.ts")
-clip(600, "movie.mp4", "-movflags", "+faststart")
-clip(150, "episode.mp4", "-movflags", "+faststart")
-ff("-f", "lavfi", "-i", "gradients=s=1280x720:c0=0x9fd8ff:c1=0xffffff:x0=0:y0=0:x1=1280:y1=720", "-vf",
-   "drawbox=x=760:y=120:w=160:h=600:color=0xd06030:t=fill,drawbox=x=980:y=220:w=200:h=500:color=0x305090:t=fill",
-   "-frames:v", "1", os.path.join(OUT, "backdrop.jpg"))
-ff("-f", "lavfi", "-i", "gradients=s=400x600:c0=0xffa040:c1=0x803010", "-frames:v", "1", os.path.join(OUT, "poster.jpg"))
-srv = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_xtream.py"), OUT, LOG])
+if not wait(lambda: os.path.exists(os.path.join(MEDIA, "listo")), 180): sys.exit("faltan los vídeos de prueba")
+srv = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_xtream.py"), MEDIA, LOG])
 adb("root"); time.sleep(3); adb("wait-for-device")
 # Con 280 el lado corto mide 617 dp: la app usa el diseño de tele y tableta
 shell("wm size 1080x1920; wm density 280")
@@ -219,9 +210,15 @@ shell("settings put secure show_ime_with_hard_keyboard 0")
 shell("settings put global hide_error_dialogs 1")
 shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 print(adb("install", "-r", APK).strip())
+shell("pm clear " + PKG)
 adb("logcat", "-c")
 
-try:
+HOST = "http://10.0.2.2:8090"
+ACCOUNT = dict(xtreamServer=HOST, xtreamUser="u", xtreamPass="p")
+FAVS = json.dumps([HOST + "/live/u/p/5.ts"])
+
+
+def part_tele():
     # 1. Sin lista configurada
     launch()
     check("sin lista abre la configuración", "SetupActivity" in shell("dumpsys activity activities | grep -i resumed"))
@@ -304,6 +301,13 @@ try:
     tap("searchBox"); shell("input text cancion"); time.sleep(2)
     tap("btnMovies")
     check("cambiar de sección limpia la búsqueda", wait(lambda: "Resultados" not in texts()[0].get("info", "Resultados"), 6))
+
+
+def part_vod():
+    seed(**ACCOUNT, favs=FAVS, sort_movies=1)
+    launch()
+    tap("btnMovies")
+    wait(lambda: "5" in texts()[0].get("info", ""), 15)
 
     # 4. Ficha y reproducción de película
     picture("peliculas")
@@ -415,6 +419,12 @@ try:
     key("KEYCODE_BACK")
     check("y después el inicio", wait(lambda: visible("home") and not visible("detail"), 6))
 
+
+def part_movil():
+    alfa = {"u": HOST + "/movie/u/p/102.mp4", "n": "Alfa Película", "l": "", "s": "movies", "t": 1}
+    seed(**ACCOUNT, favs=FAVS, history=json.dumps([alfa]), progress=json.dumps([dict(alfa, p=60000, d=600000)]))
+    launch()
+
     # 9. Ajustes y Listas
     tap("btnSettings")
     before = prefs().get("resizeMode")
@@ -503,6 +513,12 @@ try:
     check("móvil: atrás desde el historial vuelve a Más", wait(lambda: visible("more"), 5))
     key("KEYCODE_BACK")
     check("móvil: y después al inicio", wait(lambda: visible("home"), 5))
+
+
+PARTS = {"tele": part_tele, "vod": part_vod, "movil": part_movil}
+try:
+    for name, part in PARTS.items():
+        if PART in (None, name): part()
 finally:
     crash = adb("logcat", "-d", "-s", "AndroidRuntime:E")
     open(os.path.join(OUT, "logcat.txt"), "w").write(adb("logcat", "-d"))

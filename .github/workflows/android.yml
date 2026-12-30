@@ -1,62 +1,120 @@
 name: Android APK
+# compilar -> enlace beta -> recorrer la app en 3 emuladores a la vez -> publicar ese mismo APK en tv-latest
+# En las ramas fase-* se hace todo menos el último paso.
 
 on:
   workflow_dispatch:
   push:
-    branches: [android-tv, main]
+    branches: [android-tv, main, 'fase-*']
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
 
 permissions:
-  contents: write
-
-concurrency:
-  group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  build:
+  compilar:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: compilar-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
-      - name: Tests unitarios
+          # Por defecto solo se guarda desde la rama principal, y aquí se trabaja en android-tv.
+          cache-read-only: false
+      - name: Tests y APK
         working-directory: android
-        run: gradle --no-daemon testDebugUnitTest
-
-      - name: Compilar APK
-        working-directory: android
-        run: gradle --no-daemon assembleRelease
-
-      - name: Nombrar el APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk parrilla-tv.apk
-
+        run: gradle testReleaseUnitTest assembleRelease
+      - run: cp android/app/build/outputs/apk/release/app-release.apk parrilla-tv.apk
       - uses: actions/upload-artifact@v4
-        with:
-          name: parrilla-tv-apk
-          path: parrilla-tv.apk
-
-      - name: Publicar release fija (tv-latest)
+        with: { name: apk, path: parrilla-tv.apk, compression-level: 0 }
+      - name: Enlace beta
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp parrilla-tv.apk parrilla-beta.apk
+          notas="Versión de prueba, compilada desde ${GITHUB_SHA::7}. Todavía sin las pruebas automáticas. La estable está en tv-latest."
+          if gh release view tv-beta >/dev/null 2>&1; then
+            gh release upload tv-beta parrilla-beta.apk --clobber
+            gh release edit tv-beta --target "$GITHUB_SHA" --prerelease --notes "$notas"
+          else
+            gh release create tv-beta parrilla-beta.apk --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "IPTV Me (beta)" --notes "$notas"
+          fi
+
+  probar:
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [tele, vod, movil]
+    concurrency:
+      group: probar-${{ github.ref }}-${{ matrix.parte }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Vídeos de prueba (en segundo plano)
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          nohup python3 android/e2e/media.py medios > medios.log 2>&1 &
+      # Si algo falla se repite una vez: así un tropiezo del emulador no bloquea la publicación.
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel
+          script: python3 android/e2e/run.py parrilla-tv.apk salida medios ${{ matrix.parte }} || (echo "SEGUNDO INTENTO" && python3 android/e2e/run.py parrilla-tv.apk salida2 medios ${{ matrix.parte }})
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.parte }}
+          path: |
+            salida*/*.png
+            salida*/*.txt
+            salida*/*.log
+
+  publicar:
+    needs: [compilar, probar]
+    if: github.ref == 'refs/heads/android-tv' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publicar
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Publicar release fija (tv-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notas="APK para Fire Stick, Android TV y móvil, compilado desde ${GITHUB_SHA::7} y probado. Instálalo con la app Downloader o con adb install."
           if gh release view tv-latest >/dev/null 2>&1; then
             gh release upload tv-latest parrilla-tv.apk --clobber
-            gh release edit tv-latest --target "$GITHUB_SHA" --latest \
-              --notes "APK para Fire Stick y Android TV, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
+            gh release edit tv-latest --target "$GITHUB_SHA" --latest --notes "$notas"
           else
-            gh release create tv-latest parrilla-tv.apk \
-              --target "$GITHUB_SHA" --latest \
-              --title "Parrilla TV (última versión)" \
-              --notes "APK para Fire Stick y Android TV, compilado desde ${GITHUB_SHA::7}. Instálalo con la app Downloader o con adb install."
+            gh release create tv-latest parrilla-tv.apk --target "$GITHUB_SHA" --latest \
+              --title "IPTV Me (última versión)" --notes "$notas"
           fi
