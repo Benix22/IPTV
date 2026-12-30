@@ -28,13 +28,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.13'
           # Por defecto solo se guarda desde la rama principal, y aquí se trabaja en android-tv.
           cache-read-only: false
       - name: Tests y APK
         working-directory: android
-        run: gradle testReleaseUnitTest assembleRelease
-      - run: cp android/app/build/outputs/apk/release/app-release.apk parrilla-tv.apk
+        run: gradle testDirectoReleaseUnitTest assembleDirectoRelease
+      - run: cp android/app/build/outputs/apk/directo/release/app-directo-release.apk parrilla-tv.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: parrilla-tv.apk, compression-level: 0 }
       - name: Enlace beta
@@ -60,7 +60,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [tele, vod, movil]
+        include:
+          - { parte: tele, api: 30 }
+          - { parte: vod, api: 30 }
+          # El más nuevo: aquí se ven los cambios de Atrás y de las barras del sistema.
+          - { parte: movil, api: 36 }
     concurrency:
       group: probar-${{ github.ref }}-${{ matrix.parte }}
       cancel-in-progress: true
@@ -79,7 +83,7 @@ jobs:
       # Si algo falla se repite una vez: así un tropiezo del emulador no bloquea la publicación.
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel

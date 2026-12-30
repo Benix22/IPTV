@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewStub
+import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -107,9 +108,12 @@ class MainActivity : AppCompatActivity(),
         setContentView(R.layout.activity_main)
         inflate(R.id.menuStub, form.menu)
         inflate(R.id.detailStub, form.detail)
+        screenMode.fitMenus(findViewById(R.id.panel), findViewById(R.id.detail))
         val prefs = Prefs(this)
         repo = PlaylistRepo(this, prefs)
         build(prefs)
+        // Desde Android 16 el gesto de volver ya no llama a onBackPressed().
+        onBackPressedDispatcher.addCallback(this) { goBack() }
 
         // Control táctil (móvil o tableta): tocar la pantalla abre o cierra el menú.
         findViewById<View>(R.id.root).setOnClickListener {
@@ -336,8 +340,7 @@ class MainActivity : AppCompatActivity(),
         panel.focusSearch()
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun onBackPressed() {
+    private fun goBack() {
         when {
             detail.visible -> detail.hide()
             menu.visible && session.current != null -> closeMenu()

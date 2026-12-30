@@ -3,19 +3,37 @@ package com.benix22.parrilla
 import android.os.Bundle
 import com.benix22.parrilla.data.DEFAULT_UA
 import com.benix22.parrilla.data.Prefs
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class SetupActivity : AppCompatActivity() {
 
     private val httpUrl = Regex("^https?://.+", RegexOption.IGNORE_CASE)
     private val anyScheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
 
+    /** Deja libre el hueco de las barras del sistema y del teclado. */
+    private fun fitContent(root: View) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val s = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(s.left, s.top, s.right, s.bottom)
+            insets
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_setup)
+        fitContent(findViewById(R.id.setupRoot))
 
         val prefs = Prefs(this)
         val xtServer = findViewById<EditText>(R.id.xtServer)

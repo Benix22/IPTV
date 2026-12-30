@@ -25,6 +25,10 @@
             android:exported="true"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="stateAlwaysHidden|adjustNothing">
+            <!-- En tabletas con Android 16, seguir respetando la orientación apaisada -->
+            <property
+                android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
