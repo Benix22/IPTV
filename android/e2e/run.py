@@ -202,12 +202,14 @@ if not wait(lambda: os.path.exists(os.path.join(MEDIA, "listo")), 180): sys.exit
 srv = subprocess.Popen([sys.executable, os.path.join(HERE, "mock_xtream.py"), MEDIA, LOG])
 adb("root"); time.sleep(3); adb("wait-for-device")
 # Con 280 el lado corto mide 617 dp: la app usa el diseño de tele y tableta
-shell("wm size 1080x1920; wm density 280")
+shell("wm size 1920x1080; wm density 280")
 print("pantalla: " + " ".join(shell("wm size; wm density").split()))
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell("settings put global %s 0" % s)
 shell("settings put secure show_ime_with_hard_keyboard 0")
 shell("settings put global hide_error_dialogs 1")
+# Aviso de Android la primera vez que una app se pone a pantalla completa
+shell("settings put secure immersive_mode_confirmations confirmed")
 shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 print(adb("install", "-r", APK).strip())
 shell("pm clear " + PKG)
@@ -458,7 +460,7 @@ def part_movil():
     check("al volver a la app sigue viva", shell("pidof " + PKG).strip() != "")
 
     # 11. Móvil: vertical con barra inferior. La cuenta se pone con un enlace get.php
-    shell("am force-stop " + PKG); shell("wm density 440"); time.sleep(3)
+    shell("am force-stop " + PKG); shell("wm size 1080x1920; wm density 440"); time.sleep(3)
     seed(listUrl="http://10.0.2.2:8090/get.php?username=u&password=p&type=m3u")
     shell("rm -rf /data/data/%s/files/*" % PKG)
     portrait = lambda: find("root")["h"] > find("root")["w"]
