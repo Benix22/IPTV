@@ -1,6 +1,6 @@
 name: Android APK
 # compilar -> enlace beta -> recorrer la app en 3 emuladores a la vez -> publicar ese mismo APK en tv-latest
-# En las ramas fase-* se hace todo menos el último paso.
+# En las ramas fase-* se hace todo menos el último paso. Más detalle en docs/architecture.md.
 
 on:
   workflow_dispatch:
