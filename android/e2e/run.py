@@ -450,7 +450,11 @@ def part_movil():
     seed(xtreamServer="http://10.0.2.2:8090", xtreamUser="u", xtreamPass="p",
          recent_live=old("/live/u/p/2.ts", "Canal Dos"), recent_movies=old("/movie/u/p/103.mp4", "Beta Película"))
     launch()
-    check("conserva lo visto con la versión anterior", wait(lambda: visible("homeLast") and focus_in("homeLast"), 10))
+    check("conserva lo visto con la versión anterior", wait(lambda: visible("homeLast"), 10))
+    # Viniendo de tocar la pantalla no hay foco; el mando tiene que poder recuperarlo
+    for _ in range(3):
+        if not focus_in("homeLast"): key("KEYCODE_DPAD_RIGHT")
+    check("el mando recupera el foco tras tocar la pantalla", focus_in("homeLast"))
     n = len(requests())
     key("KEYCODE_DPAD_CENTER")
     check("OK en el inicio reproduce", wait(lambda: any(r.startswith("/live/") for r in requests()[n:])) and not visible("home"))
