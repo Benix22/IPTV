@@ -170,6 +170,7 @@ class CatalogController(
     /** Al reproducir desde el inicio: deja lista esa sección por si se abre el menú. */
     fun prepareSection(sec: Section) {
         token++
+        clearSearch()
         catalog.section = sec
         catalog.favView = false
         onViewChanged()
@@ -230,11 +231,11 @@ class CatalogController(
         panel.clearSearchBox()
     }
 
-    /** Al empezar a ver algo desde los resultados, la búsqueda ya no hace falta. */
+    /** Quita la búsqueda y vuelve a la lista de antes. */
     fun leaveSearch() {
-        if (!search.active) return
         clearSearch()
         applyFilter()
+        panel.focusChannel(0)
     }
 
     /** Antes de abrir el menú: progreso al día y la categoría de lo que se reproduce. */

@@ -109,6 +109,15 @@ class CatalogTest {
         assertEquals("u3", catalog.neighbour(null, -1)?.url)
     }
 
+    @Test fun zappingIgnoresTheSearch() {
+        load(Section.LIVE)
+        catalog.showHits(listOf(list[1]))
+        assertEquals("u3", catalog.neighbour("u2", 1)?.url)
+        catalog.selectGroup(1)
+        catalog.showHits(listOf(list[1]))
+        assertEquals("u3", catalog.neighbour("u2", 1)?.url)
+    }
+
     @Test fun revealsTheGroupOfWhatIsPlaying() {
         load(Section.LIVE)
         catalog.selectGroup(2)

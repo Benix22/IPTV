@@ -263,10 +263,12 @@ class MainActivity : AppCompatActivity(),
     }
 
     /** Muestra la rejilla tal como estaba, con el foco en lo que se reproduce. */
-    override fun openPanel() {
+    override fun openPanel() = openPanel(focusOn = session.current?.url)
+
+    private fun openPanel(focusOn: String?) {
         browser.syncTo(session.current?.url, session.section)
         uncoverMenu(catalogDestination())
-        panel.focusPlaying()
+        panel.focusOn(focusOn)
     }
 
     private fun uncoverMenu(dest: Destination) {
@@ -296,7 +298,6 @@ class MainActivity : AppCompatActivity(),
         playback.play(ch, sec, startMs)
         closeMenu()
         if (startMs > 0) overlays.osd("Reanudando en " + timeText(startMs))
-        browser.leaveSearch()
     }
 
     /** Reproduce algo guardado. Si es un capítulo, recupera su serie para poder pasar al siguiente. */
@@ -340,6 +341,8 @@ class MainActivity : AppCompatActivity(),
         when {
             detail.visible -> detail.hide()
             menu.visible && session.current != null -> closeMenu()
+            // Con una búsqueda hecha, el primer Atrás la quita; el siguiente ya sale de la lista.
+            menu.visible && menu.current.isCatalog && search.active -> browser.leaveSearch()
             menu.visible && form.isPhone && menu.current.inMore -> go(Destination.MORE)
             menu.visible && menu.current != Destination.HOME && (home.hasContent() || !menu.current.isCatalog) ->
                 go(Destination.HOME)
@@ -348,8 +351,9 @@ class MainActivity : AppCompatActivity(),
             // Atrás viendo algo: para y vuelve adonde se eligió. En la tele, con un canal, pregunta si salir.
             session.isVod || (form.isPhone && session.current != null) -> {
                 val series = session.currentSeries
+                val watched = series?.url ?: session.current?.url
                 playback.stop()
-                origin?.takeIf { !it.isCatalog }?.let { openMenu(it) } ?: openPanel()
+                origin?.takeIf { !it.isCatalog }?.let { openMenu(it) } ?: openPanel(focusOn = watched)
                 series?.let { detail.show(it) }
             }
             else -> confirmExit()

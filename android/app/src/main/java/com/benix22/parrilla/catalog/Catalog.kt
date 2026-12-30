@@ -33,6 +33,9 @@ class Catalog(
     /** Lo que se ve en la rejilla. */
     var shown: List<Channel> = emptyList()
         private set
+
+    /** La lista sin contar la búsqueda: es la que recorre el cambio de canal con el mando. */
+    private var browsed: List<Channel> = emptyList()
     var groups: List<String> = listOf(ALL)
         private set
     var groupIndex = 0
@@ -86,6 +89,7 @@ class Catalog(
     fun clear() {
         all = emptyList()
         shown = emptyList()
+        browsed = emptyList()
         groups = listOf(ALL)
         groupIndex = 0
     }
@@ -105,6 +109,7 @@ class Catalog(
             g == ALL -> hidden.let { hid -> sorted(if (hid.isEmpty()) all else all.filter { it.group !in hid }) }
             else -> sorted(all.filter { it.group == g })
         }
+        browsed = shown
     }
 
     /** Cuántos hay en una categoría; null si no se sabe sin cargar más listas. */
@@ -149,10 +154,12 @@ class Catalog(
 
     /** Canal anterior o siguiente al que suena, dando la vuelta al llegar al final. */
     fun neighbour(url: String?, delta: Int): Channel? {
-        if (shown.isEmpty()) return null
-        val i = indexOf(url)
-        val n = if (i < 0) (if (delta > 0) 0 else shown.size - 1) else (i + delta + shown.size) % shown.size
-        return shown[n]
+        // Lo elegido en una búsqueda puede ser de otra categoría: entonces se recorre la sección entera.
+        val list = if (browsed.any { it.url == url } || all.none { it.url == url }) browsed else all
+        if (list.isEmpty()) return null
+        val i = list.indexOfFirst { it.url == url }
+        val n = if (i < 0) (if (delta > 0) 0 else list.size - 1) else (i + delta + list.size) % list.size
+        return list[n]
     }
 
     /** Número de canal, contando desde 1 en el orden del proveedor. */

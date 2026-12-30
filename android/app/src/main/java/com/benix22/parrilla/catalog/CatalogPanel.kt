@@ -161,14 +161,14 @@ class CatalogPanel(
 
     // ---------------------------------------------------------------- foco y buscador
 
-    /** Al abrir: el foco va a lo que se está reproduciendo o, si no hay nada en la lista, a las categorías. */
-    fun focusPlaying() {
+    /** Al abrir: el foco va a lo que se estaba viendo o, si no hay nada en la lista, a las categorías. */
+    fun focusOn(url: String?) {
         if (catalog.shown.isEmpty()) {
             groupList.postDelayed({
                 groupList.findViewHolderForAdapterPosition(catalog.groupIndex)?.itemView?.requestFocus()
             }, 60)
         } else {
-            focusChannel(catalog.indexOf(currentUrl()).coerceAtLeast(0))
+            focusChannel(catalog.indexOf(url).coerceAtLeast(0))
         }
     }
 
